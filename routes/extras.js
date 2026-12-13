@@ -407,6 +407,7 @@ router.get('/reagendar/:token', async (req, res) => {
     if (!r.rows.length) return res.status(404).json({ erro: 'Link inválido ou expirado.' });
     const ag = r.rows[0];
     if (ag.status === 'cancelado') return res.status(400).json({ erro: 'Este agendamento foi cancelado.' });
+    const {horarios,dias_uteis,cor}=ag.config||{};ag.config={horarios,dias_uteis,cor};
     res.json({ agendamento: ag });
   } catch(e) { res.status(500).json({ erro: e.message }); }
 });

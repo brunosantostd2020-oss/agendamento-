@@ -88,7 +88,10 @@ router.get('/agenda-calendario',requireAuth,async(req,res)=>{
  }catch(e){console.error('Calendário:',e.message);res.status(500).json({erro:'Não foi possível carregar o calendário.'});}
 });
 
-// GET /negocio/agendamentos/hoje
+// Owner confirms a real attendance independently of automatic status transitions.
+router.get('/agendamentos/:id/presenca',requireAuth,async(req,res)=>{try{await require('../middleware/clientExperience').initialize();const row=(await pool.query("SELECT a.status,a.data,a.horario,j.checkin_em,j.checkin_horario,j.validado_em FROM agendamentos a LEFT JOIN cliente_jornada j ON j.agendamento_id=a.id WHERE a.id=$1 AND a.negocio_id=$2",[req.params.id,req.session.userId])).rows[0];if(!row)return res.status(404).json({erro:'Reserva não encontrada.'});res.json({checkin:!!row.checkin_em&&row.checkin_horario===row.data+'T'+row.horario,validado:!!row.validado_em,status:row.status})}catch{res.status(500).json({erro:'Presença indisponível.'})}});
+router.post('/agendamentos/:id/presenca',requireAuth,async(req,res)=>{try{await require('../middleware/clientExperience').initialize();await withBookingLock(req.session.userId,async client=>{const a=(await client.query('SELECT * FROM agendamentos WHERE id=$1 AND negocio_id=$2 FOR UPDATE',[req.params.id,req.session.userId])).rows[0];if(!a)throw new BookingError('Reserva não encontrada.',404);if(a.status!=='concluido'||require('../middleware/clientExperienceRules').schedule(a.data,a.horario)>Date.now())throw new BookingError('Conclua o atendimento realizado antes de validar a presença.');await client.query('INSERT INTO cliente_jornada(agendamento_id,fidelidade_id,validado_em) VALUES($1,$1,now()) ON CONFLICT(agendamento_id) DO UPDATE SET validado_em=COALESCE(cliente_jornada.validado_em,now())',[a.id]);});res.json({sucesso:true})}catch(e){res.status(e.status||500).json({erro:e.status?e.message:'Erro ao validar presença.'})}});
+ // GET /negocio/agendamentos/hoje
 router.get('/agendamentos/hoje', requireAuth, async (req, res) => {
   try {
     const hoje = hojeFunc();

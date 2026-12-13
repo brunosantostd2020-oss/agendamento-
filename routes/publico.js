@@ -87,6 +87,8 @@ router.post('/:slug/agendar', async (req, res) => {
     const agId    = uuidv4();
     const base    = process.env.BASE_URL || '';
 
+    const repeat=typeof req.body?.repetir_token==='string'&&/^[a-f0-9]{32}$/i.test(req.body.repetir_token)?req.body.repetir_token:null;
+    if(repeat)await require('../middleware/clientExperience').initialize();
     await withBookingLock(u.id, async client => {
       const {service, professional} = await checkBooking(client,{negocioId:u.id,data,horario,funcionarioId:funcionario_id,servicoId:servico_id,config:u.config,publicBooking:true,requireProfessional:true});
       if (service) { servico = service.nome; preco_servico = service.preco; } else { servico='';preco_servico=null; }
@@ -98,6 +100,10 @@ router.post('/:slug/agendar', async (req, res) => {
        servico||'', servico_id||null, preco_servico||null, obs||'', data, horario,
        tokenC, tokenA, tokenCF, funcionario_id||null, formaPag, agora]
       );
+      if(repeat){
+       const old=(await client.query("SELECT a.id,j.fidelidade_id FROM agendamentos a LEFT JOIN cliente_jornada j ON j.agendamento_id=a.id WHERE a.negocio_id=$1 AND a.token_avalia=$2 AND regexp_replace(a.telefone,'[^0-9]','','g')=$3 LIMIT 1",[u.id,repeat,telefone.replace(/\D/g,'')])).rows[0];
+       if(old)await client.query('INSERT INTO cliente_jornada(agendamento_id,fidelidade_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[agId,old.fidelidade_id||old.id]);
+      }
     });
 
     const [ano, mes, dia] = data.split('-');

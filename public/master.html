@@ -364,6 +364,7 @@ body{font-family:'Inter',-apple-system,sans-serif;background:var(--bg);
       <div class="stat"><div class="stat-l">Agendamentos</div><div class="stat-v p" id="s-ag">—</div></div>
     </div>
 
+    <div class="fb-sec" style="padding:16px;margin-bottom:16px"><div class="fb-title">Inteligência da plataforma</div><p id="smart-period" style="font-size:12px">Carregando indicadores…</p><div id="smart-metrics" class="stats"></div></div>
     <div class="fb-sec" style="padding:16px;margin-bottom:16px"><div class="fb-title">Avaliações da experiência AgendaOK</div><p style="font-size:13px;margin:8px 0">Notas sobre a facilidade de agendar, separadas das avaliações dos estabelecimentos.</p><div id="platform-rating-summary" role="status">Carregando…</div><div id="platform-rating-comments"></div></div>
     <!-- ── FEEDBACKS DOS USUÁRIOS ── -->
     <div class="fb-sec">
@@ -517,7 +518,7 @@ async function verificarSessao() {
 }
 
 async function iniciarApp() {
-  await Promise.all([carregarStats(), carregarClientes(), carregarFeedbacks(),carregarAvaliacoesPlataforma()]);
+  await Promise.all([carregarStats(), carregarClientes(), carregarFeedbacks(),carregarAvaliacoesPlataforma(),carregarInteligencia()]);
 }
 
 // ── Feedbacks ──
@@ -528,6 +529,7 @@ function escHtml(s) {
   return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 }
 
+async function carregarInteligencia(){const el=document.getElementById('smart-metrics'),period=document.getElementById('smart-period');try{const r=await fetch('/admin/inteligencia',{credentials:'include'});if(!r.ok)throw Error();const d=await r.json();period.textContent='Reservas e presenças do mês '+d.mes+' · avisos atuais';el.replaceChildren();for(const [label,value] of [['Reservas',d.total],['Negócios ativos',d.negocios_ativos],['Cancelamentos',d.total?Math.round(d.cancelados/d.total*100)+'%':'—'],['Check-ins',d.checkins],['Visitas validadas',d.visitas],['Lista de espera',d.aguardando],['Vagas avisadas',d.avisados],['Lembretes ativos',d.lembretes]]){const box=document.createElement('div');box.className='stat';const l=document.createElement('div'),v=document.createElement('div');l.className='stat-l';v.className='stat-v';l.textContent=label;v.textContent=value??0;box.append(l,v);el.append(box)}}catch{period.textContent='Indicadores indisponíveis.'}}
 async function carregarAvaliacoesPlataforma(){const el=document.getElementById('platform-rating-summary'),list=document.getElementById('platform-rating-comments');try{const r=await fetch('/admin/avaliacoes-plataforma',{credentials:'include'});if(!r.ok)throw Error();const d=await r.json(),a=d.stats;el.textContent=a.total?('Nota média: '+Number(a.media).toFixed(2)+' / 5 · '+a.total+' avaliações · '+Math.round(a.positivas/a.total*100)+'% positivas'):'Nenhuma avaliação ainda.';list.replaceChildren();for(const c of d.comentarios){const p=document.createElement('p');p.style.cssText='padding:10px 0;border-top:1px solid #64748b40;font-size:13px;overflow-wrap:anywhere';p.textContent=c.nota+'/5 — '+c.comentario;list.append(p)}}catch{el.textContent='Avaliações indisponíveis.'}}
 async function carregarFeedbacks() {
   try {

@@ -1487,7 +1487,7 @@
       <input type="hidden" id="m-ag-hora"/>
       <input type="hidden" id="m-ag-srv"/>
       <input type="hidden" id="m-ag-nome-neg"/>
-      <input type="hidden" id="m-ag-token"/>
+      <input type="hidden" id="m-ag-token"/><div id="presence-card" style="padding:12px;border:1px solid var(--borda);border-radius:10px;margin:10px 0"><div id="presence-text" role="status">Verificando presença…</div><button type="button" class="cfg-secondary" id="presence-confirm" hidden>Validar atendimento para fidelidade</button></div>
 
       <!-- WhatsApp -->
       <button class="m-btn-whats" id="btn-whats" onclick="enviarWhatsApp()">
@@ -2560,6 +2560,7 @@ ${linkConf}`;
 }
 
 // ── MODAL AGENDAMENTO ──
+async function carregarPresenca(id){const t=document.getElementById('presence-text'),b=document.getElementById('presence-confirm');b.hidden=true;t.textContent='Verificando presença…';try{const r=await fetch('/negocio/agendamentos/'+encodeURIComponent(id)+'/presenca',{credentials:'include'});if(!r.ok)throw Error();const d=await r.json();if(document.getElementById('m-ag-id').value!==id)return;t.textContent=d.validado?'Presença validada · 1 visita na fidelidade':d.checkin?'Cliente informou chegada · confira pessoalmente':'Sem check-in digital';b.hidden=d.validado||d.status!=='concluido';b.onclick=async()=>{if(!confirm('Confirma que este atendimento foi realmente realizado?'))return;b.disabled=true;try{const r=await fetch('/negocio/agendamentos/'+encodeURIComponent(id)+'/presenca',{method:'POST',credentials:'include'});const d=await r.json();if(!r.ok)throw Error(d.erro);await carregarPresenca(id)}catch(e){toast(e.message||'Erro ao validar presença','err')}finally{b.disabled=false}}}catch{if(document.getElementById('m-ag-id').value===id)t.textContent='Presença indisponível.'}}
 function abrirModalAg(ag) {
   // Suporta tanto objeto quanto chamada legada (id, nome, info, status, obs)
   if (typeof ag === 'string') {
@@ -2571,6 +2572,7 @@ function abrirModalAg(ag) {
   const infoTxt = [ag.horario, dataFmt].filter(Boolean).join(' · ');
 
   document.getElementById('m-ag-id').value   = ag.id;
+  carregarPresenca(ag.id);
   document.getElementById('m-ag-tel').value  = ag.telefone||'';
   document.getElementById('m-ag-data').value = ag.data||'';
   document.getElementById('m-ag-hora').value = ag.horario||'';

@@ -32,8 +32,8 @@ async function rodarAutoConcluir() {
         await pool.query(
           `UPDATE agendamentos
            SET status = 'concluido', atualizado_em = $1
-           WHERE id = $2`,
-          [new Date().toLocaleString('pt-BR'), ag.id]
+           WHERE id = $2 AND status=$3 AND data=$4 AND horario=$5`,
+          [new Date().toLocaleString('pt-BR'), ag.id,ag.status,ag.data,ag.horario]
         );
         concluidos++;
         console.log(`✅ Auto-concluído: ${ag.nome} às ${ag.horario} (passou ${minPassados}min)`);
