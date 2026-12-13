@@ -36,3 +36,5 @@ html[data-hide-values="true"] #fat-badge,html[data-hide-values="true"] #meta-pct
 @media(max-width:1050px){.cfg-layout{grid-template-columns:minmax(0,1fr)}.cfg-preview{position:static;margin-bottom:16px;max-width:none}}@media(max-width:600px){.br-clock-bar{justify-content:center;padding:8px 10px;gap:8px;font-size:11px}.cfg-grid{grid-template-columns:minmax(0,1fr)}.cfg-three{grid-template-columns:repeat(2,minmax(0,1fr))}.cfg-section{padding:15px}.cfg-days{gap:4px}.cfg-day{font-size:10px;padding:9px 2px}.cfg-savebar button{width:100%}.cfg-heading h2{font-size:20px}}
 
 .app-version{padding:10px 14px 14px;font-size:10px;color:#506574;border-top:1px solid var(--borda);display:flex;flex-wrap:wrap;gap:4px;justify-content:space-between}.app-version strong{color:#075e48;font-weight:750}
+
+.app-version{align-items:center}.app-brand{display:inline-flex;align-items:center;gap:7px;font-weight:750}.app-brand img{display:block;border-radius:6px}

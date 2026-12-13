@@ -1,5 +1,5 @@
 /* AgendaOK — Service Worker v1.0 */
-const CACHE = 'agendaok-v1';
+const CACHE = 'agendaok-v3';
 
 self.addEventListener('install', e => {
   self.skipWaiting();
@@ -17,8 +17,8 @@ self.addEventListener('push', e => {
 
   const opts = {
     body: data.body || '',
-    icon: data.icon || '/icon-192.png',
-    badge: '/icon-192.png',
+    icon: data.icon || '/icon-192-v3.png',
+    badge: '/icon-192-v3.png',
     tag: data.tag || 'agendaok-notif',
     renotify: true,
     requireInteraction: data.urgente || false,
