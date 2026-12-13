@@ -38,7 +38,7 @@ self.addEventListener('notificationclick', e => {
   e.waitUntil(
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then(cls => {
       for (const c of cls) {
-        if (c.url.includes('/painel') && 'focus' in c) return c.focus();
+        if (c.url === new URL(url,self.location.origin).href && 'focus' in c) return c.focus();
       }
       return clients.openWindow(url);
     })

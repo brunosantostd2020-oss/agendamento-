@@ -28,7 +28,7 @@ try {
 
 function pushAtivo() { return !!webpush; }
 
-async function enviarPushUsuario(usuarioId, { titulo, corpo, url, urgente } = {}) {
+async function enviarPushUsuario(usuarioId, { titulo, corpo, url, urgente, tag } = {}) {
   if (!webpush || !usuarioId) return;
   try {
     const subs = (await pool.query(
@@ -41,6 +41,7 @@ async function enviarPushUsuario(usuarioId, { titulo, corpo, url, urgente } = {}
       body:  corpo  || '',
       url:   url    || '/painel',
       urgente: !!urgente,
+      tag: tag || 'agendaok-notif',
     });
 
     for (const s of subs) {

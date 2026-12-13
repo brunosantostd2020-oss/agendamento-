@@ -447,7 +447,7 @@
  </div>
  <div class="suc-titulo">Agendamento realizado.</div>
  <div class="suc-txt">Recebemos sua solicitação. O estabelecimento entrará em contato para confirmar.</div><div class="success-details" id="success-details"></div>
- <button class="suc-btn" onclick="novo()">Novo agendamento</button>
+ <a class="suc-btn" id="tracking-link" hidden style="text-decoration:none;margin-bottom:10px" rel="noreferrer">Acompanhar reserva e ativar lembrete</a><button class="suc-btn" onclick="novo()">Novo agendamento</button>
  </div>
  </div>
 
@@ -576,6 +576,7 @@ const TEMAS={barbearia:{ico:'',cor:'#111827'},salao:{ico:'',cor:'#4a0728'},clini
 const MESES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 const DIAS_S=['D','S','T','Q','Q','S','S'];
 const slug=location.pathname.split('/').pop();
+const repeatToken=/^#repetir=[a-f0-9]{32}$/i.test(location.hash)?location.hash.slice(9):null;
 const E={passo:1,data:null,horario:null,ano:new Date().getFullYear(),mes:new Date().getMonth(),diasUteis:[0,1,2,3,4,5,6],srvId:null,srvNome:'',srvPreco:null,srvDur:null,temSrv:false,funcId:null,funcNome:'',temFuncs:false,funcsList:null,pixChave:'',pixNome:'',formaPag:null};
 
 async function init(){
@@ -701,7 +702,7 @@ document.getElementById('h-sub').textContent = NICHO_NOMES[nicho] || 'Agendament
  E.temSrv=true;
  lista.replaceChildren();
  for(const s of srvD.servicos){
-   const opt=document.createElement('button');opt.type='button';opt.className='srv-opt';
+   const opt=document.createElement('button');opt.type='button';opt.className='srv-opt';opt.dataset.serviceId=s.id;
    const left=document.createElement('div'),name=document.createElement('div'),detail=document.createElement('div'),price=document.createElement('div');
    name.className='srv-nome';name.textContent=s.nome;
    detail.className='srv-det';detail.textContent=[s.duracao?s.duracao+' min':'',s.descricao||''].filter(Boolean).join(' · ');
@@ -709,6 +710,7 @@ document.getElementById('h-sub').textContent = NICHO_NOMES[nicho] || 'Agendament
    left.append(name,detail);opt.append(left,price);opt.addEventListener('click',()=>selSrv(s.id,s.nome,s.preco,s.duracao||60,opt));lista.append(opt);
  }
  } else { document.getElementById('srv-sem').style.display='block'; }
+ if(repeatToken){try{const rr=await fetch('/experiencia/'+encodeURIComponent(repeatToken),{cache:'no-store'});if(rr.ok){const previous=await rr.json();if(previous.negocio_slug===slug){Array.from(document.querySelectorAll('.srv-opt')).find(b=>b.dataset.serviceId===previous.servico_id)?.click();Array.from(document.querySelectorAll('.prof-item')).find(b=>b.dataset.id===previous.funcionario_id)?.click();document.getElementById('booking-subtitle').textContent='Novo atendimento: confira seus dados. O serviço anterior será sugerido.'}}}catch{}}
  document.getElementById('btn-prox').disabled=false;
  document.getElementById('btn-prox').textContent='Continuar';
  }catch(e){document.getElementById('booking-subtitle').textContent='Não foi possível carregar a agenda. Atualize a página para tentar novamente.';}
@@ -960,17 +962,19 @@ async function confirmar(){
  const securityToken=BookingSecurity.consume();
  btn.disabled=true;btn.textContent='Enviando...';
  try{
- const r=await fetch('/p/'+slug+'/agendar',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({nome:document.getElementById('nome').value.trim(),telefone:document.getElementById('telefone').value.trim(),servico:E.srvNome,servico_id:E.srvId,preco_servico:E.srvPreco,obs:g('obs'),data:E.data,horario:E.horario,funcionario_id:E.funcId||null,funcionario_nome:E.funcNome||'',forma_pagamento:E.formaPag||'',turnstile_token:securityToken})});
+ const r=await fetch('/p/'+slug+'/agendar',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({nome:document.getElementById('nome').value.trim(),telefone:document.getElementById('telefone').value.trim(),servico:E.srvNome,servico_id:E.srvId,preco_servico:E.srvPreco,obs:g('obs'),data:E.data,horario:E.horario,funcionario_id:E.funcId||null,funcionario_nome:E.funcNome||'',forma_pagamento:E.formaPag||'',turnstile_token:securityToken,repetir_token:repeatToken})});
  const d=await r.json();
  BookingSecurity.reset();
  if(r.status===409){toast(d.erro||'Horário indisponível. Escolha outro.','err');btn.disabled=false;ir(3);selData(E.data);return;}
  if(!r.ok)throw new Error(d.erro||'Erro');
  const detail=document.getElementById('success-details');detail.textContent=[E.data.split('-').reverse().join('/')+' às '+E.horario,E.srvNome,E.funcNome].filter(Boolean).join(' · ');
+ const track=document.getElementById('tracking-link');if(typeof d.acompanhamento==='string'&&/^\/acompanhar#[a-f0-9]{32}$/i.test(d.acompanhamento)){track.href=d.acompanhamento;track.hidden=false;track.style.display='block';}else{track.hidden=true;track.style.display='none';}
  ir(5);
  }catch(e){BookingSecurity.reset();toast(e.message,'err');btn.disabled=false;btn.textContent='Confirmar agendamento';btn.style.background='var(--cor)';}
 }
 
 function novo(){
+ document.getElementById('tracking-link').hidden=true;document.getElementById('tracking-link').style.display='none';
  BookingSecurity.reset();
  E.data=null;E.horario=null;E.mes=new Date().getMonth();E.ano=new Date().getFullYear();
  E.srvId=null;E.srvNome='';E.srvPreco=null;E.srvDur=null;

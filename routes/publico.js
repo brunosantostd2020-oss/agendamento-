@@ -87,10 +87,12 @@ router.post('/:slug/agendar', async (req, res) => {
     const agId    = uuidv4();
     const base    = process.env.BASE_URL || '';
 
+    const repeat=typeof req.body?.repetir_token==='string'&&/^[a-f0-9]{32}$/i.test(req.body.repetir_token)?req.body.repetir_token:null;
+    if(repeat)await require('../middleware/clientExperience').initialize();
     await withBookingLock(u.id, async client => {
       const {service, professional} = await checkBooking(client,{negocioId:u.id,data,horario,funcionarioId:funcionario_id,servicoId:servico_id,config:u.config,publicBooking:true,requireProfessional:true});
       if (service) { servico = service.nome; preco_servico = service.preco; } else { servico='';preco_servico=null; }
-      if (professional) funcionario_nome = professional.nome;
+      funcionario_nome = professional?.nome || '';
       await client.query(
       `INSERT INTO agendamentos (id,negocio_id,negocio_slug,nome,email,telefone,servico,servico_id,preco_servico,obs,data,horario,status,token_cancel,token_avalia,token_confirm,funcionario_id,forma_pagamento,criado_em,atualizado_em)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'pendente',$13,$14,$15,$16,$17,$18,$18)`,
@@ -98,6 +100,10 @@ router.post('/:slug/agendar', async (req, res) => {
        servico||'', servico_id||null, preco_servico||null, obs||'', data, horario,
        tokenC, tokenA, tokenCF, funcionario_id||null, formaPag, agora]
       );
+      if(repeat){
+       const old=(await client.query("SELECT a.id,j.fidelidade_id FROM agendamentos a LEFT JOIN cliente_jornada j ON j.agendamento_id=a.id WHERE a.negocio_id=$1 AND a.token_avalia=$2 AND regexp_replace(a.telefone,'[^0-9]','','g')=$3 LIMIT 1",[u.id,repeat,telefone.replace(/\D/g,'')])).rows[0];
+       if(old)await client.query('INSERT INTO cliente_jornada(agendamento_id,fidelidade_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[agId,old.fidelidade_id||old.id]);
+      }
     });
 
     const [ano, mes, dia] = data.split('-');
@@ -127,7 +133,7 @@ router.post('/:slug/agendar', async (req, res) => {
       `INSERT INTO notificacoes (id, usuario_id, tipo, titulo, mensagem)
        VALUES (gen_random_uuid(), $1, 'info', $2, $3)`,
       [u.id,
-       `📅 Novo agendamento: ${nome.trim()}`,
+       `Novo agendamento recebido: ${nome.trim()}`,
        `${nome.trim()} agendou${servico ? ' ' + servico : ''} para ${dataFmt} às ${horario}.`
          + (funcionario_nome ? ` Com ${funcionario_nome}.` : '')
          + ` WhatsApp: ${telefone.trim()}.`
@@ -136,10 +142,12 @@ router.post('/:slug/agendar', async (req, res) => {
 
     // Push no celular do dono (se ativado)
     enviarPushUsuario(u.id, {
-      titulo: '📅 Novo agendamento!',
+      titulo: 'Mais um agendamento recebido com sucesso!',
       corpo: `${nome.trim()} • ${dataFmt} às ${horario}${servico ? ' · ' + servico : ''}`
-        + (formaPag === 'pix' ? ' · Pix' : formaPag === 'local' ? ' · Na hora' : ''),
-      urgente: true,
+        + (funcionario_nome ? ' · '+funcionario_nome : '')
+        + ' · Aguardando confirmação',
+      tag: 'novo-agendamento-'+agId,
+      url: '/painel', urgente: true,
     }).catch(() => {});
 
     // E-mail com links de cancelar e avaliar
@@ -166,7 +174,7 @@ router.post('/:slug/agendar', async (req, res) => {
         )}`
       : null;
 
-    res.status(201).json({ sucesso: true, link_confirmar: linkConfirmar, wpp_dono: msgWppDono });
+    res.status(201).json({ sucesso: true, acompanhamento: '/acompanhar#'+tokenA, link_confirmar: linkConfirmar, wpp_dono: msgWppDono });
   } catch(e) { if(e.status) return res.status(e.status).json({erro:e.message}); console.error(e); res.status(500).json({ erro: 'Erro interno.' }); }
 });
 
