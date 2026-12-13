@@ -68,6 +68,26 @@ router.get('/agendamentos', requireAuth, async (req, res) => {
   } catch(e) { res.status(500).json({ erro: e.message }); }
 });
 
+// Calendar loads the actual visible interval rather than the latest 500 rows.
+router.get('/agenda-calendario',requireAuth,async(req,res)=>{
+ const {inicio,fim}=req.query;
+ if(!validDate(inicio)||!validDate(fim)||fim<=inicio||(Date.parse(fim)-Date.parse(inicio))/86400000>93)return res.status(400).json({erro:'Período inválido.'});
+ try{
+ const uid=req.session.userId;
+ const [ags,blocks,user]=await Promise.all([
+  pool.query(`SELECT a.*, f.nome AS funcionario_nome, s.duracao AS duracao
+  FROM agendamentos a LEFT JOIN funcionarios f ON f.id=a.funcionario_id AND f.negocio_id=a.negocio_id
+  LEFT JOIN servicos s ON s.id=a.servico_id AND s.negocio_id=a.negocio_id
+  WHERE a.negocio_id=$1 AND a.data >= $2 AND a.data < $3 ORDER BY a.data,a.horario`,[uid,inicio,fim]),
+  pool.query('SELECT id,data,horario,motivo FROM horarios_bloqueados WHERE negocio_id=$1 AND data >= $2 AND data < $3 ORDER BY data,horario',[uid,inicio,fim]),
+  pool.query('SELECT config FROM usuarios WHERE id=$1',[uid])
+ ]);
+ const config=user.rows[0]?.config||{};
+ const bloqueios=blocks.rows.map(b=>({...b,janela:blockWindow(b.horario,config)})).filter(b=>b.janela);
+ res.set('Cache-Control','no-store');res.json({agendamentos:ags.rows,bloqueios});
+ }catch(e){console.error('Calendário:',e.message);res.status(500).json({erro:'Não foi possível carregar o calendário.'});}
+});
+
 // GET /negocio/agendamentos/hoje
 router.get('/agendamentos/hoje', requireAuth, async (req, res) => {
   try {
@@ -221,6 +241,7 @@ router.patch('/agendamentos/:id/reagendar', requireAuth, async (req, res) => {
     await withBookingLock(uid, async client => {
       const ag = (await client.query('SELECT * FROM agendamentos WHERE id=$1 AND negocio_id=$2 FOR UPDATE',[req.params.id,uid])).rows[0];
       if (!ag) throw new BookingError('Agendamento não encontrado.',404);
+      if (!['pendente','confirmado','reagendado'].includes(ag.status)) throw new BookingError('Somente reservas ativas podem ser movidas.');
       await checkBooking(client,{negocioId:uid,data,horario,funcionarioId:ag.funcionario_id,servicoId:ag.servico_id,ignoreId:ag.id});
       await client.query('UPDATE agendamentos SET data=$1, horario=$2, atualizado_em=$3 WHERE id=$4 AND negocio_id=$5',[data,horario,new Date().toLocaleString('pt-BR'),ag.id,uid]);
     });

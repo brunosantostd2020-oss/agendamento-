@@ -717,6 +717,8 @@
     }
   </style>
 <link rel="stylesheet" href="/gestao-light.css"/>
+<link rel="stylesheet" href="/agenda-calendar.css">
+<script src="/agenda-calendar.js" defer></script>
 <script src="/privacidade-valores.js" defer></script>
 <script src="/relogio-brasilia.js" defer></script>
 <script src="/config-agenda.js" defer></script>
@@ -1081,6 +1083,8 @@
           <button class="ag-filter-btn" onclick="filtrarAg('concluido',this)">Concluídos</button>
         </div>
         <div class="agenda-toolbar"><label>Buscar cliente ou serviço<input type="search" id="agenda-search" placeholder="Nome, telefone ou serviço" oninput="renderAgendaFiltrada()"></label><label>Data<input type="date" id="agenda-date" onchange="renderAgendaFiltrada()"></label><button type="button" onclick="document.getElementById('agenda-search').value='';document.getElementById('agenda-date').value='';renderAgendaFiltrada()">Limpar filtros</button></div><div id="agenda-count" class="agenda-count" role="status"></div>
+        <div class="calendar-switch"><div class="calendar-switch-buttons"><button type="button" id="calendar-mode" aria-pressed="true">Calendário</button><button type="button" id="list-mode" aria-pressed="false">Lista</button></div><small>Horário de Brasília · Clique para abrir uma reserva</small></div>
+        <div id="calendar-panel" class="calendar-panel"><div class="calendar-legend"><span><i style="background:#087e59"></i>Confirmado</span><span><i style="background:#a16207"></i>Pendente</span><span><i style="background:#2563eb"></i>Reagendado</span><span><i style="background:#64748b"></i>Concluído</span><span><i style="background:#b91c1c"></i>Cancelado / bloqueado</span></div><p id="calendar-feedback" role="status">Carregando calendário…</p><div id="agenda-calendar"></div></div>
         <div id="ag-lista-full" style="background:var(--card);border:1px solid var(--borda);border-radius:var(--r);overflow:hidden"></div>
       </div>
 
@@ -2267,6 +2271,7 @@ function renderAgendaFiltrada(){
  const el=document.getElementById('ag-lista-full'),search=(document.getElementById('agenda-search').value||'').trim().toLocaleLowerCase('pt-BR'),date=document.getElementById('agenda-date').value;
  const rows=agendaRows.filter(a=>(!date||a.data===date)&&(!search||[a.nome,a.telefone,a.servico,a.funcionario_nome].some(v=>String(v||'').toLocaleLowerCase('pt-BR').includes(search))));
  document.getElementById('agenda-count').textContent=rows.length+' agendamento(s) encontrado(s)';
+ if(window.AgendaCalendar)window.AgendaCalendar.refresh();
  el.replaceChildren();
  if(!rows.length){const empty=document.createElement('p');empty.className='agenda-empty';empty.textContent='Nenhum agendamento encontrado. Experimente alterar os filtros.';el.append(empty);return}
  for(const a of rows){

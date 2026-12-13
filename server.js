@@ -43,6 +43,7 @@ app.use('/pagamento/webhook', express.raw({ type: '*/*' }));
 
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
+require('./middleware/calendarAssets')(app);
 app.use(express.static(path.join(__dirname, 'public')));
 
 // Sessão com timeout e error handler
