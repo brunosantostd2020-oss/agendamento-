@@ -41,14 +41,16 @@ router.post('/confirmar/:token', async (req, res) => {
       'SELECT * FROM agendamentos WHERE token_confirm = $1', [req.params.token]
     );
     if (!r.rows.length) return res.status(404).json({ erro: 'Link inválido.' });
-    const a = r.rows[0];
-    if (a.status !== 'pendente') {
-      return res.json({ sucesso: true, ja_processado: true, status: a.status });
-    }
-    await pool.query(
-      `UPDATE agendamentos SET status=$1, atualizado_em=$2 WHERE token_confirm=$3`,
-      [acao, new Date().toLocaleString('pt-BR'), req.params.token]
-    );
+    const result=await withBookingLock(r.rows[0].negocio_id,async client=>{
+      const a=(await client.query('SELECT * FROM agendamentos WHERE token_confirm=$1 FOR UPDATE',[req.params.token])).rows[0];
+      if(!a)throw new BookingError('Link inválido.',404);
+      if(a.status!=='pendente')return {a,changed:false};
+      if(acao==='confirmado')await checkBooking(client,{negocioId:a.negocio_id,data:a.data,horario:a.horario,funcionarioId:a.funcionario_id,servicoId:a.servico_id,ignoreId:a.id});
+      await client.query('UPDATE agendamentos SET status=$1, atualizado_em=$2 WHERE id=$3',[acao,new Date().toISOString(),a.id]);
+      return {a,changed:true};
+    });
+    const a=result.a;
+    if(!result.changed)return res.json({sucesso:true,ja_processado:true,status:a.status});
 
     // ── Notificação no sino do painel do dono ──
     const [ano, mes, dia] = (a.data || '').split('-');
@@ -76,7 +78,7 @@ router.post('/confirmar/:token', async (req, res) => {
     enviarPushUsuario(a.negocio_id, { titulo, corpo: mensagem }).catch(() => {});
 
     res.json({ sucesso: true, status: acao });
-  } catch(e) { res.status(500).json({ erro: e.message }); }
+  } catch(e) { res.status(e.status||500).json({erro:e.status?e.message:'Erro interno.'}); }
 });
 
 // ── CANCELAMENTO ─────────────────────────────────────────────
@@ -107,13 +109,16 @@ router.post('/cancelar/:token', async (req, res) => {
       'SELECT * FROM agendamentos WHERE token_cancel = $1', [req.params.token]
     );
     if (!r.rows.length) return res.status(404).json({ erro: 'Link inválido.' });
-    const a = r.rows[0];
-    if (a.status === 'cancelado') return res.json({ sucesso: true, ja_cancelado: true });
-
-    await pool.query(
-      `UPDATE agendamentos SET status='cancelado', atualizado_em=$1 WHERE token_cancel=$2`,
-      [new Date().toLocaleString('pt-BR'), req.params.token]
-    );
+    const result=await withBookingLock(r.rows[0].negocio_id,async client=>{
+      const a=(await client.query('SELECT * FROM agendamentos WHERE token_cancel=$1 FOR UPDATE',[req.params.token])).rows[0];
+      if(!a)throw new BookingError('Link inválido.',404);
+      if(a.status==='cancelado')return {a,changed:false};
+      if(a.status==='concluido')throw new BookingError('Atendimento já concluído.',409);
+      await client.query("UPDATE agendamentos SET status='cancelado', atualizado_em=$1 WHERE id=$2",[new Date().toISOString(),a.id]);
+      return {a,changed:true};
+    });
+    const a=result.a;
+    if(!result.changed)return res.json({sucesso:true,ja_cancelado:true});
 
     // Push no celular do dono
     const [anoC, mesC, diaC] = (a.data || '').split('-');
@@ -126,7 +131,7 @@ router.post('/cancelar/:token', async (req, res) => {
     await notificarListaEspera(a.negocio_id, a.data, a.horario);
 
     res.json({ sucesso: true });
-  } catch(e) { res.status(500).json({ erro: e.message }); }
+  } catch(e) { res.status(e.status||500).json({erro:e.status?e.message:'Erro interno.'}); }
 });
 
 // ── AVALIAÇÃO ─────────────────────────────────────────────────

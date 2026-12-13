@@ -808,6 +808,7 @@
         Assinar agora →
       </div>
     </div>
+    <div class="app-version">AgendaOK <strong>Version 3.0</strong></div>
   </aside>
 
   <!-- MAIN -->
@@ -1158,7 +1159,7 @@
         <div class="cfg-layout">
           <div class="cfg-main">
             <div id="cfg-identidade"><section class="cfg-section"><header class="cfg-section-head"><span class="cfg-index">01</span><div><h3>Identidade do negócio</h3><p>Informações exibidas na página pública de agendamento.</p></div></header><div class="cfg-grid"><div class="cfg-field"><label for="cfg-nome">Nome do estabelecimento</label><input class="m-input" id="cfg-nome" type="text" maxlength="120"></div><div class="cfg-field"><label for="cfg-tel">WhatsApp</label><input class="m-input" id="cfg-tel" type="tel" placeholder="(32) 99999-9999"></div><div class="cfg-field"><label for="cfg-desc">Descrição</label><textarea class="m-textarea" id="cfg-desc" rows="3" maxlength="2000"></textarea><small>Apresente seu estabelecimento aos clientes.</small></div><div class="cfg-field"><label for="cfg-endereco">Endereço</label><input class="m-input" id="cfg-endereco" type="text" placeholder="Rua, número, bairro e cidade"><small>Exibido com acesso ao Google Maps.</small></div><div class="cfg-field"><label for="cfg-instagram">Instagram (opcional)</label><input class="m-input" id="cfg-instagram" type="text" placeholder="@seunegocio"></div><div class="cfg-field"><label for="cfg-cor">Cor da página pública</label><input class="m-input" id="cfg-cor" type="color" ><small>Personaliza o link de agendamento.</small></div></div></section></div>
-            <div id="cfg-disponibilidade"><section class="cfg-section"><header class="cfg-section-head"><span class="cfg-index">02</span><div><h3>Disponibilidade e horários</h3><p>Defina os dias e horários que podem ser reservados pelos clientes.</p></div></header><div class="cfg-field"><label>Dias de atendimento</label><div id="cfg-dias-wrap" class="cfg-days"><label class="cfg-day"><input type="checkbox" id="cd-0" value="0"><span>Dom</span></label><label class="cfg-day"><input type="checkbox" id="cd-1" value="1"><span>Seg</span></label><label class="cfg-day"><input type="checkbox" id="cd-2" value="2"><span>Ter</span></label><label class="cfg-day"><input type="checkbox" id="cd-3" value="3"><span>Qua</span></label><label class="cfg-day"><input type="checkbox" id="cd-4" value="4"><span>Qui</span></label><label class="cfg-day"><input type="checkbox" id="cd-5" value="5"><span>Sex</span></label><label class="cfg-day"><input type="checkbox" id="cd-6" value="6"><span>Sáb</span></label></div><small>Selecione pelo menos um dia.</small></div><div class="cfg-inset"><h4>Gerador de horários</h4><p>Escolha abertura, fechamento e frequência. A grade abaixo pode ser ajustada antes de salvar.</p><div class="cfg-grid cfg-three"><div class="cfg-field"><label for="cfg-gr-ini">Abre às</label><input class="m-input" id="cfg-gr-ini" type="time" value="08:00"></div><div class="cfg-field"><label for="cfg-gr-fim">Fecha às</label><input class="m-input" id="cfg-gr-fim" type="time" value="18:00"></div><div class="cfg-field"><label for="cfg-gr-passo">A cada</label><select class="m-input" id="cfg-gr-passo"><option value="15">15 min</option><option value="20">20 min</option><option value="30" selected>30 min</option><option value="45">45 min</option><option value="60">1 hora</option></select></div></div><label class="cfg-check"><input type="checkbox" id="cfg-pausa"> Excluir pausa para almoço</label><div class="cfg-grid" id="cfg-pausa-fields" hidden><div class="cfg-field"><label for="cfg-pausa-ini">Início da pausa</label><input class="m-input" id="cfg-pausa-ini" type="time" value="12:00"></div><div class="cfg-field"><label for="cfg-pausa-fim">Fim da pausa</label><input class="m-input" id="cfg-pausa-fim" type="time" value="13:00"></div></div><button type="button" class="cfg-primary" onclick="gerarGrade()">Gerar horários</button></div><div class="cfg-field"><label for="cfg-hr">Horários de início disponíveis</label><input class="m-input" id="cfg-hr" type="text" placeholder="08:00, 08:30, 09:00..."><small>Edite a lista manualmente ou remova horários abaixo.</small></div><div id="cfg-slot-list" class="cfg-slots" aria-label="Horários disponíveis"></div><div class="cfg-add"><input class="m-input" type="time" id="cfg-add-time" aria-label="Novo horário"><button type="button" class="cfg-secondary" id="cfg-add-btn">Adicionar horário</button></div><div class="cfg-field"><label for="cfg-intervalo">Intervalo entre atendimentos</label><select class="m-input" id="cfg-intervalo"><option value="0">Sem intervalo</option><option value="5">5 minutos</option><option value="10">10 minutos</option><option value="15">15 minutos</option><option value="20">20 minutos</option><option value="30">30 minutos</option></select><small>Regra adicional de espaçamento entre os horários.</small></div><p class="cfg-hint">A pausa exclui horários de início da grade; confira a duração dos serviços próximos ao almoço. Para folgas específicas, utilize o menu Bloqueios.</p></section></div>
+            <div id="cfg-disponibilidade"><section class="cfg-section"><header class="cfg-section-head"><span class="cfg-index">02</span><div><h3>Disponibilidade e horários</h3><p>Defina os dias e horários que podem ser reservados pelos clientes.</p></div></header><div class="cfg-field"><label>Dias de atendimento</label><div id="cfg-dias-wrap" class="cfg-days"><label class="cfg-day"><input type="checkbox" id="cd-0" value="0"><span>Dom</span></label><label class="cfg-day"><input type="checkbox" id="cd-1" value="1"><span>Seg</span></label><label class="cfg-day"><input type="checkbox" id="cd-2" value="2"><span>Ter</span></label><label class="cfg-day"><input type="checkbox" id="cd-3" value="3"><span>Qua</span></label><label class="cfg-day"><input type="checkbox" id="cd-4" value="4"><span>Qui</span></label><label class="cfg-day"><input type="checkbox" id="cd-5" value="5"><span>Sex</span></label><label class="cfg-day"><input type="checkbox" id="cd-6" value="6"><span>Sáb</span></label></div><small>Selecione pelo menos um dia.</small></div><div class="cfg-inset"><h4>Gerador de horários</h4><p>Escolha abertura, fechamento e frequência. A grade abaixo pode ser ajustada antes de salvar.</p><div class="cfg-grid cfg-three"><div class="cfg-field"><label for="cfg-gr-ini">Abre às</label><input class="m-input" id="cfg-gr-ini" type="time" value="08:00"></div><div class="cfg-field"><label for="cfg-gr-fim">Fecha às</label><input class="m-input" id="cfg-gr-fim" type="time" value="18:00"></div><div class="cfg-field"><label for="cfg-gr-passo">A cada</label><select class="m-input" id="cfg-gr-passo"><option value="15">15 min</option><option value="20">20 min</option><option value="30" selected>30 min</option><option value="45">45 min</option><option value="60">1 hora</option></select></div></div><label class="cfg-check"><input type="checkbox" id="cfg-pausa"> Excluir pausa para almoço</label><div class="cfg-grid" id="cfg-pausa-fields" hidden><div class="cfg-field"><label for="cfg-pausa-ini">Início da pausa</label><input class="m-input" id="cfg-pausa-ini" type="time" value="12:00"></div><div class="cfg-field"><label for="cfg-pausa-fim">Fim da pausa</label><input class="m-input" id="cfg-pausa-fim" type="time" value="13:00"></div></div><button type="button" class="cfg-primary" onclick="gerarGrade()">Gerar horários</button></div><div class="cfg-field"><label for="cfg-hr">Horários de início disponíveis</label><input class="m-input" id="cfg-hr" type="text" placeholder="08:00, 08:30, 09:00..."><small>Edite a lista manualmente ou remova horários abaixo.</small></div><div id="cfg-slot-list" class="cfg-slots" aria-label="Horários disponíveis"></div><div class="cfg-add"><input class="m-input" type="time" id="cfg-add-time" aria-label="Novo horário"><button type="button" class="cfg-secondary" id="cfg-add-btn">Adicionar horário</button></div><div class="cfg-field"><label for="cfg-intervalo">Intervalo entre atendimentos</label><select class="m-input" id="cfg-intervalo"><option value="0">Sem intervalo</option><option value="5">5 minutos</option><option value="10">10 minutos</option><option value="15">15 minutos</option><option value="20">20 minutos</option><option value="30">30 minutos</option></select><small>Regra adicional de espaçamento entre os horários.</small></div><p class="cfg-hint">A pausa impede reservas que atravessem o intervalo, inclusive serviços iniciados antes do almoço. Para folgas específicas, utilize o menu Bloqueios.</p></section></div>
             <div id="cfg-pagamentos"><section class="cfg-section"><header class="cfg-section-head"><span class="cfg-index">03</span><div><h3>Pagamentos</h3><p>Ofereça Pix ou pagamento presencial na página pública.</p></div></header><div class="cfg-grid"><div class="cfg-field"><label for="cfg-pix-chave">Chave Pix (opcional)</label><input class="m-input" id="cfg-pix-chave" type="text" placeholder="CPF, celular, e-mail ou chave aleatória"><small>Deixe vazia para não oferecer Pix.</small></div><div class="cfg-field"><label for="cfg-pix-nome">Nome do favorecido</label><input class="m-input" id="cfg-pix-nome" type="text" placeholder="Nome do titular"><small>Ajuda o cliente a conferir o destinatário.</small></div></div><p class="cfg-hint">A chave permite pagamento pelo banco do cliente; não confirma o recebimento automaticamente.</p></section></div>
             <div id="cfg-comunicacao"><section class="cfg-section"><header class="cfg-section-head"><span class="cfg-index">04</span><div><h3>Comunicação e notificações</h3><p>Personalize sua mensagem e ative alertas neste dispositivo.</p></div></header><div class="cfg-field"><label for="cfg-msg-conf">Mensagem de confirmação pelo WhatsApp</label><textarea class="m-textarea" id="cfg-msg-conf" rows="4" maxlength="3000" placeholder="Olá, {nome}! Seu agendamento é dia {data}, às {horario}."></textarea><small>Variáveis: {nome}, {data}, {horario}, {servico}. Deixe vazio para usar a mensagem padrão.</small></div><div class="cfg-inset"><h4>Notificações no aparelho</h4><p>Receba alertas de novos agendamentos em dispositivos compatíveis.</p><button type="button" class="cfg-secondary" onclick="ativarPush()">Ativar neste aparelho</button><span id="push-status" class="cfg-muted"></span></div></section></div>
           </div>
@@ -2977,8 +2978,8 @@ async function carregarBloqPg() {
       const [a,m,di] = b.data.split('-');
       return `<div style="display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--borda)">
         <div>
-          <div style="font-size:12px;font-weight:600;color:var(--txt)">${di}/${m}/${a} · ${b.horario}</div>
-          ${b.motivo?`<div style="font-size:11px;color:var(--muted)">${b.motivo}</div>`:''}
+          <div style="font-size:12px;font-weight:600;color:var(--txt)">${di}/${m}/${a} · ${b.horario==='todos'?'Dia inteiro':b.horario}</div>
+          ${b.motivo?`<div style="font-size:11px;color:var(--muted)">${String(b.motivo).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}</div>`:''}
         </div>
         <button onclick="removerBloq('${b.id}')" style="padding:5px 11px;border-radius:6px;background:rgba(239,68,68,0.1);border:1px solid rgba(239,68,68,0.2);color:var(--vermelho);font-family:inherit;font-size:11px;font-weight:600;cursor:pointer">Remover</button>
       </div>`;
@@ -2986,34 +2987,20 @@ async function carregarBloqPg() {
   } catch(e) {}
 }
 
-async function bloquear() {
-  const data = document.getElementById('blq-data').value;
-  const hr   = document.getElementById('blq-hr').value;
-  const mot  = document.getElementById('blq-motivo').value;
-  const ate  = document.getElementById('blq-ate').value;
-  if (!data) { toast('Selecione uma data', 'err'); return; }
-  try {
-    if (hr === 'ferias' && ate) {
-      let d = new Date(data+'T12:00:00');
-      const fim = new Date(ate+'T12:00:00');
-      while (d <= fim) {
-        await fetch('/negocio/bloquear', {method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({data:d.toISOString().split('T')[0],horario:'todos',motivo:mot||'Férias'})});
-        d.setDate(d.getDate()+1);
-      }
-      toast('Férias bloqueadas', 'ok');
-    } else {
-      await fetch('/negocio/bloquear', {method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({data,horario:hr,motivo:mot})});
-      toast('Bloqueado', 'ok');
-    }
-    carregarBloqPg();
-  } catch(e) { toast('Erro', 'err'); }
+let blockBusy=false;
+async function bloquear(){
+ if(blockBusy)return;
+ const data=document.getElementById('blq-data').value,hr=document.getElementById('blq-hr').value,motivo=document.getElementById('blq-motivo').value,ate=document.getElementById('blq-ate').value;
+ if(!data||!hr||(hr==='ferias'&&(!ate||ate<data))){toast('Informe data e horário válidos.','err');return;}
+ blockBusy=true;
+ try{
+ const r=await fetch('/negocio/bloquear',{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({data,horario:hr==='ferias'?'todos':hr,motivo, ...(hr==='ferias'?{ate}:{})})});
+ const d=await r.json();if(!r.ok)throw Error(d.erro||'Não foi possível bloquear.');
+ toast('Bloqueio salvo.','ok');carregarBloqPg();
+ }catch(e){toast(e.message,'err')}finally{blockBusy=false}
 }
-
-async function removerBloq(id) {
-  try {
-    await fetch('/negocio/bloqueados/'+id, {method:'DELETE',credentials:'include'});
-    toast('Removido','ok'); carregarBloqPg();
-  } catch(e) {}
+async function removerBloq(id){
+ try{const r=await fetch('/negocio/bloqueados/'+encodeURIComponent(id),{method:'DELETE',credentials:'include'});if(!r.ok)throw Error('Não foi possível remover.');toast('Bloqueio removido','ok');carregarBloqPg()}catch(e){toast(e.message,'err')}
 }
 
 // ── CONFIG ──
@@ -3034,6 +3021,14 @@ async function carregarConfig() {
     document.getElementById('cfg-cor').value  = d.cor || '#00d084';
     document.getElementById('cfg-hr').value   = d.horarios || '';
     document.getElementById('cfg-cor').value   = /^#[0-9a-f]{6}$/i.test(d.cor||'') ? d.cor : '#087e59';
+    document.getElementById('cfg-pausa').checked=!!(d.pausa_inicio&&d.pausa_fim);
+    document.getElementById('cfg-pausa-fields').hidden=!document.getElementById('cfg-pausa').checked;
+    document.getElementById('cfg-pausa-ini').value=d.pausa_inicio||'12:00';
+    document.getElementById('cfg-pausa-fim').value=d.pausa_fim||'13:00';
+    document.getElementById('cfg-gr-fim').value=d.grade_fim||'18:00';
+    document.getElementById('cfg-gr-passo').value=String(d.grade_passo||30);
+    document.getElementById('cfg-gr-fim').dataset.saved=d.grade_fim||'';
+    document.getElementById('cfg-gr-passo').dataset.saved=d.grade_passo||'';
     const selInt = document.getElementById('cfg-intervalo');
     const msgFld   = document.getElementById('cfg-msg-conf');
     if (msgFld)   msgFld.value   = d.msg_confirmacao || '';
@@ -3080,6 +3075,10 @@ async function salvarConfig() {
     cor:          document.getElementById('cfg-cor').value,
     horarios,
     intervalo:    document.getElementById('cfg-intervalo')?.value || '0',
+    pausa_inicio: document.getElementById('cfg-pausa').checked?document.getElementById('cfg-pausa-ini').value:'',
+    pausa_fim: document.getElementById('cfg-pausa').checked?document.getElementById('cfg-pausa-fim').value:'',
+    grade_fim: document.getElementById('cfg-gr-fim').dataset.saved||'',
+    grade_passo: document.getElementById('cfg-gr-passo').dataset.saved||'',
     dias_uteis:   diasMarcados.join(','),
   };
   btn.disabled=true;btn.textContent='Salvando…';feedback.textContent='Salvando configurações…';
@@ -3268,7 +3267,7 @@ function gerarGrade() {
   try{
     const get=id=>document.getElementById(id);
     const slots=window.ConfigAgenda.generateSlots(get('cfg-gr-ini').value,get('cfg-gr-fim').value,Number(get('cfg-gr-passo').value),get('cfg-pausa').checked?{start:get('cfg-pausa-ini').value,end:get('cfg-pausa-fim').value}:null);
-    get('cfg-hr').value=slots.join(',');window.atualizarConfigAgenda();toast('✓ '+slots.length+' horários gerados. Revise e salve.','ok');
+    get('cfg-hr').value=slots.join(',');get('cfg-gr-fim').dataset.saved=get('cfg-gr-fim').value;get('cfg-gr-passo').dataset.saved=get('cfg-gr-passo').value;window.atualizarConfigAgenda();toast('✓ '+slots.length+' horários gerados. Revise e salve.','ok');
   }catch(e){toast(e.message,'err');}
 }
 
