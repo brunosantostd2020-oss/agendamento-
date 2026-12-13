@@ -321,6 +321,7 @@
 .prof-qualquer.sel span{color:var(--texto)}
 </style>
 <link rel="stylesheet" href="/agendar-premium.css">
+<link rel="stylesheet" href="/mobile-stability.css?v=3.1">
 </head>
 <body>
 
@@ -369,7 +370,6 @@
  <input type="tel" id="telefone" placeholder="(XX) 9 XXXX-XXXX" autocomplete="tel" inputmode="tel" style="padding-left:40px"/>
  </div>
  </div>
- <div class="campo"><label for="email-cliente">E-mail <span style="font-weight:400;text-transform:none">(opcional)</span></label><input type="email" id="email-cliente" placeholder="Para receber detalhes da reserva" autocomplete="email" inputmode="email"/></div>
  <div class="campo">
  <label for="obs">Observação <span style="text-transform:none;letter-spacing:0;font-weight:400">(opcional)</span></label>
  <textarea id="obs" placeholder="Alguma informação adicional..."></textarea>
@@ -802,7 +802,6 @@ function v1(){
  const telDigitos=tel.replace(/\D/g,'');
  if(!nome||nome.length<2){toast('Informe seu nome completo','err');return false;}
  if(!tel||telDigitos.length<10){toast('Informe seu WhatsApp com DDD','err');return false;}
- const email=document.getElementById('email-cliente');if(email.value.trim()&&!email.checkValidity()){toast('Informe um e-mail válido','err');return false;}
  return true;
 }
 function v3(){
@@ -961,7 +960,7 @@ async function confirmar(){
  const securityToken=BookingSecurity.consume();
  btn.disabled=true;btn.textContent='Enviando...';
  try{
- const r=await fetch('/p/'+slug+'/agendar',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({nome:document.getElementById('nome').value.trim(),email:g('email-cliente'),telefone:document.getElementById('telefone').value.trim(),servico:E.srvNome,servico_id:E.srvId,preco_servico:E.srvPreco,obs:g('obs'),data:E.data,horario:E.horario,funcionario_id:E.funcId||null,funcionario_nome:E.funcNome||'',forma_pagamento:E.formaPag||'',turnstile_token:securityToken})});
+ const r=await fetch('/p/'+slug+'/agendar',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({nome:document.getElementById('nome').value.trim(),telefone:document.getElementById('telefone').value.trim(),servico:E.srvNome,servico_id:E.srvId,preco_servico:E.srvPreco,obs:g('obs'),data:E.data,horario:E.horario,funcionario_id:E.funcId||null,funcionario_nome:E.funcNome||'',forma_pagamento:E.formaPag||'',turnstile_token:securityToken})});
  const d=await r.json();
  BookingSecurity.reset();
  if(r.status===409){toast(d.erro||'Horário indisponível. Escolha outro.','err');btn.disabled=false;ir(3);selData(E.data);return;}
@@ -981,7 +980,7 @@ function novo(){
  const pixBox=document.getElementById('pix-box'); if(pixBox)pixBox.style.display='none';
  document.getElementById('pag-opt-local')?.classList.remove('sel');
  document.getElementById('pag-opt-pix')?.classList.remove('sel');
- ['nome','telefone','obs','email-cliente'].forEach(id=>{ const el=document.getElementById(id); if(el) el.value=''; });
+ ['nome','telefone','obs'].forEach(id=>{ const el=document.getElementById(id); if(el) el.value=''; });
  document.querySelectorAll('.srv-opt').forEach(e=>e.classList.remove('sel'));
  document.getElementById('hr-sec').style.display='none';
  document.getElementById('btm').style.display='flex';
