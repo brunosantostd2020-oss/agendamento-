@@ -8,6 +8,7 @@ const { enviarEmail } = require('../middleware/mailer');
 const { enviarPushUsuario } = require('../middleware/push');
 const { hojeBR, minutos, buscarOcupacoes, contarProfissionais, temConflito, withBookingLock, checkBooking } = require('../middleware/agenda');
 const { validDate, normalizeTime, grid, slotRule, duration } = require('../middleware/agendaRules');
+const turnstile=require('../middleware/turnstile');
 
 router.get('/:slug/info', async (req, res) => {
   try {
@@ -25,7 +26,8 @@ router.get('/:slug/info', async (req, res) => {
       if (parseInt(av.total) > 0) avaliacao = { media: parseFloat(av.media), total: parseInt(av.total) };
     } catch(_) {}
 
-    res.json({ nome_negocio: u.nome_negocio, nicho: u.nicho, foto_url: u.foto_url||'',
+    res.set('Cache-Control','no-store');
+    res.json({ turnstile:turnstile.publicConfig(), nome_negocio: u.nome_negocio, nicho: u.nicho, foto_url: u.foto_url||'',
       avaliacao,
       config: { horarios: u.config.horarios, dias_uteis: u.config.dias_uteis, telefone: u.config.telefone, descricao: u.config.descricao, cor: u.config.cor, endereco: u.config.endereco||'', instagram: u.config.instagram||'',
         pix_chave: u.config.pix_chave||'', pix_nome: u.config.pix_nome||'' } });
@@ -70,6 +72,8 @@ router.post('/:slug/agendar', async (req, res) => {
     return res.status(400).json({ erro: 'Data ou horário inválido.' });
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
     return res.status(400).json({ erro: 'E-mail inválido.' });
+  const verification=await turnstile.verify(req.body?.turnstile_token);
+  if(!verification.ok)return res.status(verification.status).json({erro:verification.message,code:'TURNSTILE'});
   // Forma de pagamento é opcional; só aceita valores conhecidos (evita lixo no banco)
   const formaPag = ['pix','local'].includes(forma_pagamento) ? forma_pagamento : '';
   try {

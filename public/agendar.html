@@ -321,6 +321,7 @@
 .prof-qualquer.sel span{color:var(--texto)}
 </style>
 <link rel="stylesheet" href="/agendar-premium.css">
+<link rel="stylesheet" href="/mobile-stability.css?v=3.1">
 </head>
 <body>
 
@@ -369,7 +370,6 @@
  <input type="tel" id="telefone" placeholder="(XX) 9 XXXX-XXXX" autocomplete="tel" inputmode="tel" style="padding-left:40px"/>
  </div>
  </div>
- <div class="campo"><label for="email-cliente">E-mail <span style="font-weight:400;text-transform:none">(opcional)</span></label><input type="email" id="email-cliente" placeholder="Para receber detalhes da reserva" autocomplete="email" inputmode="email"/></div>
  <div class="campo">
  <label for="obs">Observação <span style="text-transform:none;letter-spacing:0;font-weight:400">(opcional)</span></label>
  <textarea id="obs" placeholder="Alguma informação adicional..."></textarea>
@@ -433,6 +433,7 @@
  <div style="font-size:11px;color:var(--muted,#64748b);margin-top:8px">Copie a chave e pague pelo app do seu banco. Leve o comprovante no dia do atendimento.</div>
  </div>
  </div>
+ <div id="booking-security" class="booking-security" hidden><div id="booking-security-widget"></div><p id="booking-security-status" role="status">Verificando segurança…</p><button type="button" id="booking-security-retry" hidden>Tentar novamente</button></div>
  <div class="aviso">Ao confirmar, você concorda em receber contato pelo telefone informado. Em breve entraremos em contato para confirmar o agendamento.</div>
  </div>
 
@@ -583,6 +584,7 @@ async function init(){
  if(!rI.ok){document.getElementById('h-nome').textContent='Negócio não encontrado';document.getElementById('booking-subtitle').textContent='Confira o endereço do link com o estabelecimento.';return;}
  if(!rS.ok||!rF.ok)throw new Error('Não foi possível carregar os serviços.');
  const info=await rI.json();
+ BookingSecurity.configure(info.turnstile);
  const srvD=rS.ok?await rS.json():{servicos:[]};
  const nicho=info.nicho||'outro';
  const tema=TEMAS[nicho]||TEMAS.outro;
@@ -786,7 +788,7 @@ function ir(n){
  else if(n===5){document.getElementById('btm').style.display='none';document.getElementById('steps').style.display='none';document.getElementById('prog-bar').style.display='none';}
  else{prox.textContent='Continuar';prox.style.background='var(--cor)';}
  if(n===3)renderCal();
- if(n===4)renderRes();
+ if(n===4){renderRes();BookingSecurity.show();}
  window.scrollTo({top:0,behavior:'smooth'});
 }
 
@@ -800,7 +802,6 @@ function v1(){
  const telDigitos=tel.replace(/\D/g,'');
  if(!nome||nome.length<2){toast('Informe seu nome completo','err');return false;}
  if(!tel||telDigitos.length<10){toast('Informe seu WhatsApp com DDD','err');return false;}
- const email=document.getElementById('email-cliente');if(email.value.trim()&&!email.checkValidity()){toast('Informe um e-mail válido','err');return false;}
  return true;
 }
 function v3(){
@@ -955,18 +956,22 @@ function copiarPix(){
 async function confirmar(){
  const btn=document.getElementById('btn-prox');
  if(btn.disabled)return;
+ if(!BookingSecurity.ready()){toast('Conclua a verificação de segurança antes de confirmar.','err');return;}
+ const securityToken=BookingSecurity.consume();
  btn.disabled=true;btn.textContent='Enviando...';
  try{
- const r=await fetch('/p/'+slug+'/agendar',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({nome:document.getElementById('nome').value.trim(),email:g('email-cliente'),telefone:document.getElementById('telefone').value.trim(),servico:E.srvNome,servico_id:E.srvId,preco_servico:E.srvPreco,obs:g('obs'),data:E.data,horario:E.horario,funcionario_id:E.funcId||null,funcionario_nome:E.funcNome||'',forma_pagamento:E.formaPag||''})});
+ const r=await fetch('/p/'+slug+'/agendar',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({nome:document.getElementById('nome').value.trim(),telefone:document.getElementById('telefone').value.trim(),servico:E.srvNome,servico_id:E.srvId,preco_servico:E.srvPreco,obs:g('obs'),data:E.data,horario:E.horario,funcionario_id:E.funcId||null,funcionario_nome:E.funcNome||'',forma_pagamento:E.formaPag||'',turnstile_token:securityToken})});
  const d=await r.json();
+ BookingSecurity.reset();
  if(r.status===409){toast(d.erro||'Horário indisponível. Escolha outro.','err');btn.disabled=false;ir(3);selData(E.data);return;}
  if(!r.ok)throw new Error(d.erro||'Erro');
  const detail=document.getElementById('success-details');detail.textContent=[E.data.split('-').reverse().join('/')+' às '+E.horario,E.srvNome,E.funcNome].filter(Boolean).join(' · ');
  ir(5);
- }catch(e){toast(e.message,'err');btn.disabled=false;btn.textContent='Confirmar agendamento';btn.style.background='var(--cor)';}
+ }catch(e){BookingSecurity.reset();toast(e.message,'err');btn.disabled=false;btn.textContent='Confirmar agendamento';btn.style.background='var(--cor)';}
 }
 
 function novo(){
+ BookingSecurity.reset();
  E.data=null;E.horario=null;E.mes=new Date().getMonth();E.ano=new Date().getFullYear();
  E.srvId=null;E.srvNome='';E.srvPreco=null;E.srvDur=null;
  E.formaPag=null;E.funcId=null;E.funcNome='';slotRequest++;
@@ -975,7 +980,7 @@ function novo(){
  const pixBox=document.getElementById('pix-box'); if(pixBox)pixBox.style.display='none';
  document.getElementById('pag-opt-local')?.classList.remove('sel');
  document.getElementById('pag-opt-pix')?.classList.remove('sel');
- ['nome','telefone','obs','email-cliente'].forEach(id=>{ const el=document.getElementById(id); if(el) el.value=''; });
+ ['nome','telefone','obs'].forEach(id=>{ const el=document.getElementById(id); if(el) el.value=''; });
  document.querySelectorAll('.srv-opt').forEach(e=>e.classList.remove('sel'));
  document.getElementById('hr-sec').style.display='none';
  document.getElementById('btm').style.display='flex';
@@ -990,6 +995,32 @@ function toast(msg,tipo='ok'){
  document.body.appendChild(t);setTimeout(()=>t.remove(),3000);
 }
 
+const BookingSecurity=(()=>{
+ let enabled=false,key='',token='',widget=null,loading=null;
+ const box=()=>document.getElementById('booking-security'),status=()=>document.getElementById('booking-security-status'),retry=()=>document.getElementById('booking-security-retry');
+ function fail(message){token='';status().textContent=message;retry().hidden=false;}
+ function load(){
+  if(window.turnstile)return Promise.resolve();
+  if(loading)return loading;
+  loading=new Promise((resolve,reject)=>{
+   const script=document.createElement('script');script.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';script.async=true;
+   const timer=setTimeout(()=>{script.remove();reject(Error('timeout'))},12000);
+   script.onload=()=>{clearTimeout(timer);resolve()};script.onerror=()=>{clearTimeout(timer);script.remove();reject(Error('load'))};document.head.append(script);
+  }).catch(e=>{loading=null;throw e});
+  return loading;
+ }
+ async function show(){
+  if(!enabled)return;
+  box().hidden=false;
+  if(!key){fail('Verificação de segurança indisponível. Contate o estabelecimento.');return;}
+  if(widget!==null)return;
+  retry().hidden=true;status().textContent='Verificando segurança…';
+  try{await load();if(widget!==null)return;widget=window.turnstile.render('#booking-security-widget',{sitekey:key,action:'booking',theme:'light',size:'flexible',appearance:'interaction-only',callback:t=>{token=t;status().textContent='Verificação de segurança concluída.';retry().hidden=true;},'expired-callback':()=>{fail('Verificação expirada. Tente novamente.');},'error-callback':()=>{fail('Não foi possível verificar. Tente novamente.');return true;},'timeout-callback':()=>fail('Verificação demorou. Tente novamente.')});}catch{fail('Não foi possível carregar a verificação. Tente novamente.');}
+ }
+ function reset(){token='';if(!enabled)return;if(widget!==null){try{window.turnstile.reset(widget);status().textContent='Verificando segurança…';retry().hidden=true;}catch{widget=null;document.getElementById('booking-security-widget').replaceChildren();fail('Tente verificar novamente.');}}}
+ retry().onclick=()=>{if(widget!==null)reset();else show()};
+ return {configure(c){enabled=c?.enabled===true;key=c?.sitekey||'';if(enabled&&key)load().catch(()=>{});},show,reset,ready:()=>!enabled||!!token,consume(){const t=token;token='';return t;}};
+})();
 init();
 </script>
 </body>

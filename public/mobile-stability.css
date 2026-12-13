@@ -1,0 +1,17 @@
+/* Prevent accidental double-tap zoom while retaining accessible pinch zoom. */
+html,body{touch-action:manipulation;-webkit-text-size-adjust:100%;max-width:100%}
+button,a,input,textarea,select,label,summary,[role="button"],[onclick]{touch-action:manipulation}
+@media (pointer:coarse){
+ input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),textarea,select{font-size:16px!important}
+}
+@media(max-width:760px){
+ html,body{width:100%;overflow-x:clip}
+ body{margin-inline:0}
+ .hdr,.prog-bar,.steps,.btm{width:100%;max-width:760px;box-sizing:border-box;margin-inline:auto}
+ .content{min-width:0;max-width:100%;box-sizing:border-box}
+ .hdr-l,.tb-search,.tb-right,.agenda-info,.cfg-main{min-width:0}
+ .hdr-nome,.booking-summary,.success-details{overflow-wrap:anywhere}
+ .btm .btn-prox{min-width:0;overflow-wrap:anywhere}
+ .booking-security{max-width:100%;min-width:0}
+ .hero,.product,.login-card{min-width:0}
+}
