@@ -294,12 +294,20 @@ router.patch('/config', requireAuth, async (req, res) => {
   try {
     const r   = await pool.query('SELECT config, nome_negocio FROM usuarios WHERE id=$1', [req.session.userId]);
     const u   = r.rows[0];
+    if(!u)return res.status(404).json({erro:'Usuário não encontrado.'});
     const cfg = { ...u.config };
 
     const campos = ['horarios','dias_uteis','telefone','descricao','cor','email_negocio','email_senha','endereco','instagram','intervalo','msg_confirmacao','pix_chave','pix_nome'];
-    campos.forEach(c => { if (req.body[c] !== undefined) cfg[c] = req.body[c]; });
-
-    const nomeNegocio = req.body.nome_negocio || u.nome_negocio;
+    const body=req.body||{};
+    for(const c of campos){if(body[c]!==undefined){if(typeof body[c]!=='string'&&!(c==='intervalo'&&typeof body[c]==='number'))return res.status(400).json({erro:'Configuração inválida: '+c});cfg[c]=body[c];}}
+    if(body.horarios!==undefined){
+      try{cfg.horarios=require('../public/config-agenda').normalizeSlots(body.horarios).join(',');}catch(e){return res.status(400).json({erro:e.message});}
+    }
+    if(body.dias_uteis!==undefined&&!/^[0-6](,[0-6])*$/.test(body.dias_uteis))return res.status(400).json({erro:'Selecione dias válidos.'});
+    if(body.cor!==undefined&&!/^#[0-9a-f]{6}$/i.test(body.cor))return res.status(400).json({erro:'Cor inválida.'});
+    if(body.intervalo!==undefined&&![0,5,10,15,20,30].includes(Number(body.intervalo)))return res.status(400).json({erro:'Intervalo inválido.'});
+    if(body.nome_negocio!==undefined&&(typeof body.nome_negocio!=='string'||!body.nome_negocio.trim()||body.nome_negocio.length>120))return res.status(400).json({erro:'Nome do estabelecimento inválido.'});
+    const nomeNegocio = body.nome_negocio?.trim() || u.nome_negocio;
     await pool.query('UPDATE usuarios SET config=$1, nome_negocio=$2 WHERE id=$3', [JSON.stringify(cfg), nomeNegocio, req.session.userId]);
     // Limpar cache do /auth/me para refletir novas configs
     try {

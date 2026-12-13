@@ -718,6 +718,8 @@
   </style>
 <link rel="stylesheet" href="/gestao-light.css"/>
 <script src="/privacidade-valores.js" defer></script>
+<script src="/relogio-brasilia.js" defer></script>
+<script src="/config-agenda.js" defer></script>
 </head>
 <body>
 <div class="app">
@@ -868,6 +870,7 @@
       </div>
     </div>
 
+    <div class="br-clock-bar" data-br-clock><span class="br-clock-label"><span class="br-clock-dot" aria-hidden="true"></span>Horário de Brasília</span><span class="br-clock-date" data-br-date>—</span><time data-br-time>--:--:--</time></div>
     <!-- CONTENT -->
     <div class="content">
 
@@ -1149,112 +1152,20 @@
       <!-- CONFIG -->
       <div id="pg-config" style="display:none">
         <div class="pg-breadcrumb">Configurações</div>
-        <h2 style="font-size:22px;font-weight:800;margin-bottom:16px;letter-spacing:-0.4px">Configurações</h2>
-        <div style="max-width:560px;background:var(--card);border:1px solid var(--borda);border-radius:var(--r);padding:24px">
-          <div style="font-size:13px;font-weight:700;color:var(--txt);margin-bottom:16px;padding-bottom:16px;border-bottom:1px solid var(--borda)">Informações do negócio</div>
-          <label class="m-label">Nome do negócio</label>
-          <input class="m-input" type="text" id="cfg-nome" style="margin-bottom:14px"/>
-          <label class="m-label">Descrição para clientes</label>
-          <textarea class="m-textarea" id="cfg-desc" style="margin-bottom:14px"></textarea>
-          <label class="m-label">WhatsApp do negócio</label>
-          <input class="m-input" type="tel" id="cfg-tel" style="margin-bottom:14px"/>
-          <label class="m-label">Endereço <span style="font-weight:400;color:var(--muted)">(aparece na sua página com link pro Google Maps)</span></label>
-          <input class="m-input" type="text" id="cfg-endereco" placeholder="Rua Exemplo, 123 — Centro, Cataguases/MG" style="margin-bottom:14px"/>
-          <label class="m-label">Instagram <span style="font-weight:400;color:var(--muted)">(opcional)</span></label>
-          <input class="m-input" type="text" id="cfg-instagram" placeholder="@seunegocio" style="margin-bottom:14px"/>
-          <div style="font-size:13px;font-weight:700;color:var(--txt);margin:20px 0 16px;padding-bottom:16px;padding-top:16px;border-top:1px solid var(--borda);border-bottom:1px solid var(--borda)">Pagamento via Pix</div>
-          <label class="m-label">Chave Pix <span style="font-weight:400;color:var(--muted)">(CPF, celular, e-mail ou chave aleatória — deixe em branco pra não oferecer Pix)</span></label>
-          <input class="m-input" type="text" id="cfg-pix-chave" placeholder="Ex: 00000000000 ou seuemail@exemplo.com" style="margin-bottom:14px"/>
-          <label class="m-label">Nome do favorecido <span style="font-weight:400;color:var(--muted)">(mostrado pro cliente conferir antes de pagar)</span></label>
-          <input class="m-input" type="text" id="cfg-pix-nome" placeholder="Seu nome ou nome do negócio" style="margin-bottom:14px"/>
-          <label class="m-label">Cor principal</label>
-          <input class="m-input" type="color" id="cfg-cor" style="padding:6px;height:44px;margin-bottom:14px" oninput="document.documentElement.style.setProperty('--verde', this.value)"/>
-          <label class="m-label">Horários disponíveis</label>
-          <!-- Gerador automático de grade -->
-          <div style="display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:8px;margin-bottom:8px;align-items:end">
-            <div>
-              <div style="font-size:11px;color:var(--muted);margin-bottom:4px">Abre às</div>
-              <input class="m-input" type="time" id="cfg-gr-ini" value="08:00" style="margin:0"/>
-            </div>
-            <div>
-              <div style="font-size:11px;color:var(--muted);margin-bottom:4px">Fecha às</div>
-              <input class="m-input" type="time" id="cfg-gr-fim" value="18:00" style="margin:0"/>
-            </div>
-            <div>
-              <div style="font-size:11px;color:var(--muted);margin-bottom:4px">A cada</div>
-              <select class="m-input" id="cfg-gr-passo" style="margin:0;font-size:14px">
-                <option value="15">15 min</option>
-                <option value="20">20 min</option>
-                <option value="30" selected>30 min</option>
-                <option value="45">45 min</option>
-                <option value="60">1 hora</option>
-              </select>
-            </div>
-            <button onclick="gerarGrade()" style="padding:11px 14px;border-radius:8px;background:none;border:1px solid var(--verde);color:var(--verde);font-family:inherit;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap">⚡ Gerar</button>
+        <div class="cfg-heading"><div><h2>Configurações do estabelecimento</h2><p>Personalize a experiência dos seus clientes e defina como sua agenda funciona.</p></div><button type="button" class="cfg-secondary" onclick="abrirLink()">Visualizar página pública ↗</button></div>
+        <div id="cfg-feedback" role="status" class="cfg-feedback">Carregando configurações…</div>
+        <nav class="cfg-nav" aria-label="Seções de configurações"><a href="#cfg-identidade">Identidade</a><a href="#cfg-disponibilidade">Disponibilidade</a><a href="#cfg-pagamentos">Pagamentos</a><a href="#cfg-comunicacao">Comunicação</a></nav>
+        <div class="cfg-layout">
+          <div class="cfg-main">
+            <div id="cfg-identidade"><section class="cfg-section"><header class="cfg-section-head"><span class="cfg-index">01</span><div><h3>Identidade do negócio</h3><p>Informações exibidas na página pública de agendamento.</p></div></header><div class="cfg-grid"><div class="cfg-field"><label for="cfg-nome">Nome do estabelecimento</label><input class="m-input" id="cfg-nome" type="text" maxlength="120"></div><div class="cfg-field"><label for="cfg-tel">WhatsApp</label><input class="m-input" id="cfg-tel" type="tel" placeholder="(32) 99999-9999"></div><div class="cfg-field"><label for="cfg-desc">Descrição</label><textarea class="m-textarea" id="cfg-desc" rows="3" maxlength="2000"></textarea><small>Apresente seu estabelecimento aos clientes.</small></div><div class="cfg-field"><label for="cfg-endereco">Endereço</label><input class="m-input" id="cfg-endereco" type="text" placeholder="Rua, número, bairro e cidade"><small>Exibido com acesso ao Google Maps.</small></div><div class="cfg-field"><label for="cfg-instagram">Instagram (opcional)</label><input class="m-input" id="cfg-instagram" type="text" placeholder="@seunegocio"></div><div class="cfg-field"><label for="cfg-cor">Cor da página pública</label><input class="m-input" id="cfg-cor" type="color" ><small>Personaliza o link de agendamento.</small></div></div></section></div>
+            <div id="cfg-disponibilidade"><section class="cfg-section"><header class="cfg-section-head"><span class="cfg-index">02</span><div><h3>Disponibilidade e horários</h3><p>Defina os dias e horários que podem ser reservados pelos clientes.</p></div></header><div class="cfg-field"><label>Dias de atendimento</label><div id="cfg-dias-wrap" class="cfg-days"><label class="cfg-day"><input type="checkbox" id="cd-0" value="0"><span>Dom</span></label><label class="cfg-day"><input type="checkbox" id="cd-1" value="1"><span>Seg</span></label><label class="cfg-day"><input type="checkbox" id="cd-2" value="2"><span>Ter</span></label><label class="cfg-day"><input type="checkbox" id="cd-3" value="3"><span>Qua</span></label><label class="cfg-day"><input type="checkbox" id="cd-4" value="4"><span>Qui</span></label><label class="cfg-day"><input type="checkbox" id="cd-5" value="5"><span>Sex</span></label><label class="cfg-day"><input type="checkbox" id="cd-6" value="6"><span>Sáb</span></label></div><small>Selecione pelo menos um dia.</small></div><div class="cfg-inset"><h4>Gerador de horários</h4><p>Escolha abertura, fechamento e frequência. A grade abaixo pode ser ajustada antes de salvar.</p><div class="cfg-grid cfg-three"><div class="cfg-field"><label for="cfg-gr-ini">Abre às</label><input class="m-input" id="cfg-gr-ini" type="time" value="08:00"></div><div class="cfg-field"><label for="cfg-gr-fim">Fecha às</label><input class="m-input" id="cfg-gr-fim" type="time" value="18:00"></div><div class="cfg-field"><label for="cfg-gr-passo">A cada</label><select class="m-input" id="cfg-gr-passo"><option value="15">15 min</option><option value="20">20 min</option><option value="30" selected>30 min</option><option value="45">45 min</option><option value="60">1 hora</option></select></div></div><label class="cfg-check"><input type="checkbox" id="cfg-pausa"> Excluir pausa para almoço</label><div class="cfg-grid" id="cfg-pausa-fields" hidden><div class="cfg-field"><label for="cfg-pausa-ini">Início da pausa</label><input class="m-input" id="cfg-pausa-ini" type="time" value="12:00"></div><div class="cfg-field"><label for="cfg-pausa-fim">Fim da pausa</label><input class="m-input" id="cfg-pausa-fim" type="time" value="13:00"></div></div><button type="button" class="cfg-primary" onclick="gerarGrade()">Gerar horários</button></div><div class="cfg-field"><label for="cfg-hr">Horários de início disponíveis</label><input class="m-input" id="cfg-hr" type="text" placeholder="08:00, 08:30, 09:00..."><small>Edite a lista manualmente ou remova horários abaixo.</small></div><div id="cfg-slot-list" class="cfg-slots" aria-label="Horários disponíveis"></div><div class="cfg-add"><input class="m-input" type="time" id="cfg-add-time" aria-label="Novo horário"><button type="button" class="cfg-secondary" id="cfg-add-btn">Adicionar horário</button></div><div class="cfg-field"><label for="cfg-intervalo">Intervalo entre atendimentos</label><select class="m-input" id="cfg-intervalo"><option value="0">Sem intervalo</option><option value="5">5 minutos</option><option value="10">10 minutos</option><option value="15">15 minutos</option><option value="20">20 minutos</option><option value="30">30 minutos</option></select><small>Regra adicional de espaçamento entre os horários.</small></div><p class="cfg-hint">A pausa exclui horários de início da grade; confira a duração dos serviços próximos ao almoço. Para folgas específicas, utilize o menu Bloqueios.</p></section></div>
+            <div id="cfg-pagamentos"><section class="cfg-section"><header class="cfg-section-head"><span class="cfg-index">03</span><div><h3>Pagamentos</h3><p>Ofereça Pix ou pagamento presencial na página pública.</p></div></header><div class="cfg-grid"><div class="cfg-field"><label for="cfg-pix-chave">Chave Pix (opcional)</label><input class="m-input" id="cfg-pix-chave" type="text" placeholder="CPF, celular, e-mail ou chave aleatória"><small>Deixe vazia para não oferecer Pix.</small></div><div class="cfg-field"><label for="cfg-pix-nome">Nome do favorecido</label><input class="m-input" id="cfg-pix-nome" type="text" placeholder="Nome do titular"><small>Ajuda o cliente a conferir o destinatário.</small></div></div><p class="cfg-hint">A chave permite pagamento pelo banco do cliente; não confirma o recebimento automaticamente.</p></section></div>
+            <div id="cfg-comunicacao"><section class="cfg-section"><header class="cfg-section-head"><span class="cfg-index">04</span><div><h3>Comunicação e notificações</h3><p>Personalize sua mensagem e ative alertas neste dispositivo.</p></div></header><div class="cfg-field"><label for="cfg-msg-conf">Mensagem de confirmação pelo WhatsApp</label><textarea class="m-textarea" id="cfg-msg-conf" rows="4" maxlength="3000" placeholder="Olá, {nome}! Seu agendamento é dia {data}, às {horario}."></textarea><small>Variáveis: {nome}, {data}, {horario}, {servico}. Deixe vazio para usar a mensagem padrão.</small></div><div class="cfg-inset"><h4>Notificações no aparelho</h4><p>Receba alertas de novos agendamentos em dispositivos compatíveis.</p><button type="button" class="cfg-secondary" onclick="ativarPush()">Ativar neste aparelho</button><span id="push-status" class="cfg-muted"></span></div></section></div>
           </div>
-          <input class="m-input" id="cfg-hr" placeholder="08:00,09:00,10:00..." style="margin-bottom:4px"/>
-          <div style="font-size:11px;color:var(--muted);margin-bottom:14px">Use o gerador acima ou edite manualmente (separado por vírgula). Dica: remova o horário do almoço da lista.</div>
-
-          <label>Intervalo entre atendimentos</label>
-          <select class="m-input" id="cfg-intervalo" style="margin-bottom:14px;font-size:15px">
-            <option value="0">Sem intervalo</option>
-            <option value="5">5 minutos</option>
-            <option value="10">10 minutos</option>
-            <option value="15">15 minutos (recomendado)</option>
-            <option value="20">20 minutos</option>
-            <option value="30">30 minutos</option>
-          </select>
-
-          <label>Mensagem de confirmação personalizada (WhatsApp)</label>
-          <textarea class="m-textarea" id="cfg-msg-conf"
-            placeholder="Deixe vazio para mensagem padrão. Variáveis: {nome} {data} {horario} {servico}"
-            style="margin-bottom:20px;min-height:80px"></textarea>
-          <label class="m-label" style="margin-bottom:10px">Dias de atendimento</label>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:20px" id="cfg-dias-wrap">
-            <label style="display:flex;flex-direction:column;align-items:center;gap:5px;cursor:pointer">
-              <input type="checkbox" value="0" id="cd-0" style="width:18px;height:18px;accent-color:var(--verde);cursor:pointer"/>
-              <span style="font-size:11px;font-weight:600;color:var(--muted)">Dom</span>
-            </label>
-            <label style="display:flex;flex-direction:column;align-items:center;gap:5px;cursor:pointer">
-              <input type="checkbox" value="1" id="cd-1" style="width:18px;height:18px;accent-color:var(--verde);cursor:pointer"/>
-              <span style="font-size:11px;font-weight:600;color:var(--muted)">Seg</span>
-            </label>
-            <label style="display:flex;flex-direction:column;align-items:center;gap:5px;cursor:pointer">
-              <input type="checkbox" value="2" id="cd-2" style="width:18px;height:18px;accent-color:var(--verde);cursor:pointer"/>
-              <span style="font-size:11px;font-weight:600;color:var(--muted)">Ter</span>
-            </label>
-            <label style="display:flex;flex-direction:column;align-items:center;gap:5px;cursor:pointer">
-              <input type="checkbox" value="3" id="cd-3" style="width:18px;height:18px;accent-color:var(--verde);cursor:pointer"/>
-              <span style="font-size:11px;font-weight:600;color:var(--muted)">Qua</span>
-            </label>
-            <label style="display:flex;flex-direction:column;align-items:center;gap:5px;cursor:pointer">
-              <input type="checkbox" value="4" id="cd-4" style="width:18px;height:18px;accent-color:var(--verde);cursor:pointer"/>
-              <span style="font-size:11px;font-weight:600;color:var(--muted)">Qui</span>
-            </label>
-            <label style="display:flex;flex-direction:column;align-items:center;gap:5px;cursor:pointer">
-              <input type="checkbox" value="5" id="cd-5" style="width:18px;height:18px;accent-color:var(--verde);cursor:pointer"/>
-              <span style="font-size:11px;font-weight:600;color:var(--muted)">Sex</span>
-            </label>
-            <label style="display:flex;flex-direction:column;align-items:center;gap:5px;cursor:pointer">
-              <input type="checkbox" value="6" id="cd-6" style="width:18px;height:18px;accent-color:var(--verde);cursor:pointer"/>
-              <span style="font-size:11px;font-weight:600;color:var(--muted)">Sáb</span>
-            </label>
-          </div>
-          <!-- Notificações push -->
-          <div style="background:rgba(0,208,132,.05);border:1px solid rgba(0,208,132,.2);border-radius:10px;padding:14px;margin-bottom:16px">
-            <div style="font-size:13px;font-weight:700;color:var(--txt);margin-bottom:4px">🔔 Notificações no aparelho</div>
-            <div style="font-size:12px;color:var(--muted);margin-bottom:10px">Receba um aviso no celular ou computador a cada novo agendamento, mesmo com o painel fechado.</div>
-            <button onclick="ativarPush()" style="padding:9px 18px;border-radius:8px;background:none;border:1px solid var(--verde);color:var(--verde);font-family:inherit;font-size:12px;font-weight:700;cursor:pointer">Ativar neste aparelho</button>
-            <span id="push-status" style="font-size:11px;color:var(--muted);margin-left:10px"></span>
-          </div>
-
-          <div style="padding-top:16px;border-top:1px solid var(--borda)">
-            <button onclick="salvarConfig()" style="padding:11px 24px;border-radius:8px;background:var(--verde);border:none;color:#000;font-family:inherit;font-size:13px;font-weight:700;cursor:pointer">Salvar configurações</button>
-            <button onclick="sair()" style="margin-left:10px;padding:11px 24px;border-radius:8px;background:none;border:1px solid var(--borda);color:var(--muted);font-family:inherit;font-size:13px;font-weight:600;cursor:pointer">Sair da conta</button>
-          </div>
+          <aside class="cfg-preview"><span class="cfg-kicker">PRÉVIA DA PÁGINA</span><div class="cfg-preview-brand"><div id="cfg-preview-avatar" class="cfg-preview-avatar">A</div><div><strong id="cfg-preview-name">Seu estabelecimento</strong><small>Agendamento online</small></div></div><p id="cfg-preview-desc">Sua descrição aparece aqui.</p><div class="cfg-preview-hours"><strong id="cfg-preview-count">0 horários</strong><small id="cfg-preview-days">Dias de atendimento</small></div><div id="cfg-preview-button" class="cfg-preview-button">Agendar horário →</div><small class="cfg-muted">Prévia das alterações ainda não salvas. A página real utiliza as configurações publicadas.</small></aside>
         </div>
+        <div class="cfg-savebar"><div><strong>Configurações do seu negócio</strong><small>As alterações são aplicadas ao salvar.</small></div><button type="button" id="cfg-save" class="cfg-primary" onclick="salvarConfig()" disabled>Salvar configurações</button></div>
       </div>
-
 
       <!-- ── EQUIPE ── -->
       <!-- CLIENTES -->
@@ -1742,9 +1653,7 @@ async function init() {
 
     // Aplicar cor do negócio nas variáveis CSS
     const corNegocio = U.config?.cor;
-    if (corNegocio && corNegocio !== '#00d084') {
-      document.documentElement.style.setProperty('--verde', corNegocio);
-    }
+    // Mantém o verde institucional do painel; a cor do negócio pertence à página pública.
     await Promise.all([carregarDash(), carregarNotifs()]);
     setInterval(carregarNotifs, 45000); // sino atualiza a cada 45s
   } catch(e) { location.href = '/login'; }
@@ -3109,8 +3018,11 @@ async function removerBloq(id) {
 
 // ── CONFIG ──
 async function carregarConfig() {
+  const btn=document.getElementById('cfg-save'), feedback=document.getElementById('cfg-feedback');
+  btn.disabled=true;feedback.textContent='Carregando configurações…';
   try {
     const r = await fetch('/negocio/config', {credentials:'include'});
+    if(!r.ok)throw Error('Não foi possível carregar as configurações.');
     const d = await r.json();
     document.getElementById('cfg-nome').value = U?.nome_negocio || '';
     document.getElementById('cfg-desc').value = d.descricao || '';
@@ -3121,7 +3033,7 @@ async function carregarConfig() {
     const cfgPixN = document.getElementById('cfg-pix-nome');  if (cfgPixN) cfgPixN.value = d.pix_nome  || '';
     document.getElementById('cfg-cor').value  = d.cor || '#00d084';
     document.getElementById('cfg-hr').value   = d.horarios || '';
-    document.getElementById('cfg-cor').value   = d.cor || '#00d084';
+    document.getElementById('cfg-cor').value   = /^#[0-9a-f]{6}$/i.test(d.cor||'') ? d.cor : '#087e59';
     const selInt = document.getElementById('cfg-intervalo');
     const msgFld   = document.getElementById('cfg-msg-conf');
     if (msgFld)   msgFld.value   = d.msg_confirmacao || '';
@@ -3134,10 +3046,18 @@ async function carregarConfig() {
       const cb = document.getElementById('cd-' + i);
       if (cb) cb.checked = diasSalvos.includes(i);
     }
-  } catch(e) {}
+    if(window.atualizarConfigAgenda)window.atualizarConfigAgenda();
+    feedback.textContent='Configurações carregadas.';btn.disabled=false;
+  } catch(e) {feedback.textContent=e.message||'Erro ao carregar. Reabra esta tela para tentar novamente.';}
 }
 
 async function salvarConfig() {
+  const btn=document.getElementById('cfg-save'),feedback=document.getElementById('cfg-feedback');
+  if(btn.disabled)return;
+  const nome=document.getElementById('cfg-nome').value.trim();
+  if(!nome){toast('Informe o nome do estabelecimento','err');return;}
+  let horarios;
+  try{horarios=window.ConfigAgenda.normalizeSlots(document.getElementById('cfg-hr').value).join(',');}catch(e){toast(e.message,'err');return;}
   // Coleta dias marcados
   const diasMarcados = [];
   for (let i = 0; i <= 6; i++) {
@@ -3149,7 +3069,7 @@ async function salvarConfig() {
     return;
   }
   const payload = {
-    nome_negocio: document.getElementById('cfg-nome').value,
+    nome_negocio: nome,
     msg_confirmacao: document.getElementById('cfg-msg-conf')?.value || '',
     descricao:    document.getElementById('cfg-desc').value,
     telefone:     document.getElementById('cfg-tel').value,
@@ -3158,10 +3078,11 @@ async function salvarConfig() {
     pix_chave:    document.getElementById('cfg-pix-chave')?.value || '',
     pix_nome:     document.getElementById('cfg-pix-nome')?.value || '',
     cor:          document.getElementById('cfg-cor').value,
-    horarios:     document.getElementById('cfg-hr').value,
+    horarios,
     intervalo:    document.getElementById('cfg-intervalo')?.value || '0',
     dias_uteis:   diasMarcados.join(','),
   };
+  btn.disabled=true;btn.textContent='Salvando…';feedback.textContent='Salvando configurações…';
   try {
     const r = await fetch('/negocio/config', {
       method:'PATCH', credentials:'include',
@@ -3174,10 +3095,15 @@ async function salvarConfig() {
     U.config = { ...U.config, ...payload };
     document.getElementById('sb-name').textContent = payload.nome_negocio;
     document.getElementById('pg-nome-usuario').textContent = payload.nome_negocio;
+    document.getElementById('cfg-hr').value=horarios;
+    document.getElementById('sb-av').textContent=nome.split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase();
+    if(window.atualizarConfigAgenda)window.atualizarConfigAgenda();
+    feedback.textContent='Configurações salvas com sucesso.';
     toast('✓ Configurações salvas!', 'ok');
   } catch(e) {
+    feedback.textContent=e.message || 'Erro ao salvar configurações';
     toast(e.message || 'Erro ao salvar configurações', 'err');
-  }
+  }finally{btn.disabled=false;btn.textContent='Salvar configurações';}
 }
 
 // ── NOTIFICAÇÕES ──
@@ -3339,20 +3265,11 @@ if ('serviceWorker' in navigator) {
 
 // ── GERADOR DE GRADE DE HORÁRIOS ──
 function gerarGrade() {
-  const ini   = document.getElementById('cfg-gr-ini').value;
-  const fim   = document.getElementById('cfg-gr-fim').value;
-  const passo = parseInt(document.getElementById('cfg-gr-passo').value) || 30;
-  if (!ini || !fim) { toast('Informe abertura e fechamento', 'err'); return; }
-  const toMin = h => { const [a,b] = h.split(':').map(Number); return a*60 + (b||0); };
-  const mIni = toMin(ini), mFim = toMin(fim);
-  if (mFim <= mIni) { toast('O fechamento precisa ser depois da abertura', 'err'); return; }
-  const slots = [];
-  for (let m = mIni; m < mFim; m += passo) {
-    slots.push(String(Math.floor(m/60)).padStart(2,'0') + ':' + String(m%60).padStart(2,'0'));
-  }
-  if (slots.length > 60) { toast('Grade muito grande (' + slots.length + ' horários). Aumente o intervalo.', 'err'); return; }
-  document.getElementById('cfg-hr').value = slots.join(',');
-  toast('✓ ' + slots.length + ' horários gerados! Revise e salve.', 'ok');
+  try{
+    const get=id=>document.getElementById(id);
+    const slots=window.ConfigAgenda.generateSlots(get('cfg-gr-ini').value,get('cfg-gr-fim').value,Number(get('cfg-gr-passo').value),get('cfg-pausa').checked?{start:get('cfg-pausa-ini').value,end:get('cfg-pausa-fim').value}:null);
+    get('cfg-hr').value=slots.join(',');window.atualizarConfigAgenda();toast('✓ '+slots.length+' horários gerados. Revise e salve.','ok');
+  }catch(e){toast(e.message,'err');}
 }
 
 // ── CENTRAL DE AJUDA ──

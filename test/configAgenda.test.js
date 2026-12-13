@@ -1,0 +1,3 @@
+const test=require('node:test');const assert=require('node:assert/strict');const {normalizeSlots,generateSlots}=require('../public/config-agenda');
+test('normalizes and validates slot list',()=>{assert.deepEqual(normalizeSlots('10:00, 08:00,10:00'),['08:00','10:00']);assert.throws(()=>normalizeSlots('24:00'));assert.deepEqual(normalizeSlots(''),[])});
+test('generates schedule excluding lunch starts',()=>{assert.deepEqual(generateSlots('08:00','14:00',60,{start:'12:00',end:'13:00'}),['08:00','09:00','10:00','11:00','13:00']);assert.throws(()=>generateSlots('18:00','08:00',30));assert.throws(()=>generateSlots('08:00','18:00',30,{start:'12:00',end:'11:00'}))});
