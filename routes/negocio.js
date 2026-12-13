@@ -327,9 +327,10 @@ router.patch('/config', requireAuth, async (req, res) => {
     if(!u)return res.status(404).json({erro:'Usuário não encontrado.'});
     const cfg = { ...u.config };
 
-    const campos = ['horarios','dias_uteis','telefone','descricao','cor','email_negocio','email_senha','endereco','instagram','intervalo','msg_confirmacao','pix_chave','pix_nome','pausa_inicio','pausa_fim','grade_fim','grade_passo'];
+    const campos = ['horarios','dias_uteis','telefone','descricao','cor','email_negocio','email_senha','endereco','instagram','intervalo','msg_confirmacao','pix_chave','pix_nome','pausa_inicio','pausa_fim','grade_fim','grade_passo','logo_url','capa_url'];
     const body=req.body||{};
     for(const c of campos){if(body[c]!==undefined){if(typeof body[c]!=='string'&&!(c==='intervalo'&&typeof body[c]==='number'))return res.status(400).json({erro:'Configuração inválida: '+c});cfg[c]=body[c];}}
+    for(const key of ['logo_url','capa_url'])if(body[key]!==undefined){const url=require('../middleware/storefrontRules').photoUrl(body[key]);if(url===null)return res.status(400).json({erro:'Informe um link HTTPS válido para a imagem.'});cfg[key]=url;}
     if(body.horarios!==undefined){
       try{cfg.horarios=require('../public/config-agenda').normalizeSlots(body.horarios).join(',');}catch(e){return res.status(400).json({erro:e.message});}
     }

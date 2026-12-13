@@ -9,6 +9,9 @@ const { enviarPushUsuario } = require('../middleware/push');
 const { hojeBR, minutos, buscarOcupacoes, contarProfissionais, temConflito, withBookingLock, checkBooking } = require('../middleware/agenda');
 const { validDate, normalizeTime, grid, slotRule, duration } = require('../middleware/agendaRules');
 const turnstile=require('../middleware/turnstile');
+const {photoUrl,dateWindow,validFlow}=require('../middleware/storefrontRules');
+const funnel=require('../middleware/bookingFunnel');
+const {rateLimit}=require('../middleware/rateLimit');
 
 router.get('/:slug/info', async (req, res) => {
   try {
@@ -27,7 +30,7 @@ router.get('/:slug/info', async (req, res) => {
     } catch(_) {}
 
     res.set('Cache-Control','no-store');
-    res.json({ turnstile:turnstile.publicConfig(), nome_negocio: u.nome_negocio, nicho: u.nicho, foto_url: u.foto_url||'',
+    res.json({ turnstile:turnstile.publicConfig(), nome_negocio: u.nome_negocio, nicho: u.nicho, foto_url: photoUrl(u.config?.logo_url)||photoUrl(u.foto_url)||'', capa_url:photoUrl(u.config?.capa_url)||'',
       avaliacao,
       config: { horarios: u.config.horarios, dias_uteis: u.config.dias_uteis, telefone: u.config.telefone, descricao: u.config.descricao, cor: u.config.cor, endereco: u.config.endereco||'', instagram: u.config.instagram||'',
         pix_chave: u.config.pix_chave||'', pix_nome: u.config.pix_nome||'' } });
@@ -63,6 +66,24 @@ router.get('/:slug/horarios', async (req, res) => {
   } catch(e) { res.status(500).json({ erro: e.message }); }
 });
 
+router.get('/:slug/proxima-vaga',rateLimit({windowMs:60000,max:25}),async(req,res)=>{
+ try{
+ const u=(await pool.query('SELECT id,config FROM usuarios WHERE slug=$1 AND ativo=true',[req.params.slug])).rows[0];if(!u)return res.status(404).json({erro:'Estabelecimento indisponível.'});
+ const config=u.config||{},sid=req.query.servico_id,fid=req.query.funcionario_id;
+ const [services,professionals]=await Promise.all([pool.query('SELECT id,duracao FROM servicos WHERE negocio_id=$1 AND ativo=true',[u.id]),pool.query('SELECT id FROM funcionarios WHERE negocio_id=$1 AND ativo=true',[u.id])]);
+ const service=services.rows.find(s=>s.id===sid);
+ if((sid&&!service)||(!sid&&services.rows.length))return res.status(400).json({erro:'Selecione um serviço válido.'});
+ if((fid&&!professionals.rows.some(f=>f.id===fid))||(!fid&&professionals.rows.length))return res.status(400).json({erro:'Selecione um profissional válido.'});
+ const dates=dateWindow(hojeBR()),end=dates[dates.length-1],dur=duration(service?.duracao);
+ const [ags,blocks]=await Promise.all([pool.query("SELECT a.data,a.horario,a.funcionario_id,s.duracao FROM agendamentos a LEFT JOIN servicos s ON s.id=a.servico_id AND s.negocio_id=a.negocio_id WHERE a.negocio_id=$1 AND a.data >= $2 AND a.data <= $3 AND a.status IN ('pendente','confirmado','reagendado')",[u.id,dates[0],end]),pool.query('SELECT data,horario FROM horarios_bloqueados WHERE negocio_id=$1 AND data >= $2 AND data <= $3',[u.id,dates[0],end])]);
+ for(const data of dates){const blocked=blocks.rows.filter(b=>b.data===data).map(b=>b.horario),ocupacoes=ags.rows.filter(a=>a.data===data).map(a=>({ini:minutos(a.horario),fim:minutos(a.horario)+duration(a.duracao),func:a.funcionario_id||null}));for(const horario of grid(config)){if(!slotRule(config,data,horario,blocked,dur,{publicBooking:true})&&!temConflito({ini:minutos(horario),dur,funcionarioId:fid||null,ocupacoes,numProfs:professionals.rows.length,intervalo:config.intervalo})){res.set('Cache-Control','no-store');return res.json({vaga:{data,horario}})}}}
+ res.set('Cache-Control','no-store');res.json({vaga:null});
+ }catch(e){res.status(500).json({erro:'Não foi possível buscar a próxima vaga.'})}
+});
+router.post('/:slug/funil',rateLimit({windowMs:60000,max:40}),async(req,res)=>{
+ const {id,etapa}=req.body||{};if(!validFlow(id)||![1,2,3].includes(etapa))return res.sendStatus(400);
+ try{const u=(await pool.query('SELECT id FROM usuarios WHERE slug=$1 AND ativo=true',[req.params.slug])).rows[0];if(!u)return res.sendStatus(404);await funnel.record(u.id,id,etapa);res.sendStatus(204)}catch{res.sendStatus(503)}
+});
 router.post('/:slug/agendar', async (req, res) => {
   let { nome, telefone, servico, servico_id, preco_servico, data, horario, obs, funcionario_id, funcionario_nome, forma_pagamento } = req.body || {};
   const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
@@ -174,6 +195,7 @@ router.post('/:slug/agendar', async (req, res) => {
         )}`
       : null;
 
+    if(validFlow(req.body?.funil_id))funnel.record(u.id,req.body.funil_id,4).catch(()=>{});
     res.status(201).json({ sucesso: true, acompanhamento: '/acompanhar#'+tokenA, link_confirmar: linkConfirmar, wpp_dono: msgWppDono });
   } catch(e) { if(e.status) return res.status(e.status).json({erro:e.message}); console.error(e); res.status(500).json({ erro: 'Erro interno.' }); }
 });
