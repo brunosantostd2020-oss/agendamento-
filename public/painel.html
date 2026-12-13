@@ -717,8 +717,8 @@
     }
   </style>
 <link rel="stylesheet" href="/gestao-light.css"/>
-<link rel="stylesheet" href="/agenda-calendar.css">
-<script src="/agenda-calendar.js" defer></script>
+<link rel="stylesheet" href="/agenda-calendar.css?v=3.3">
+<script src="/agenda-calendar.js?v=3.3" defer></script>
 <script src="/privacidade-valores.js" defer></script>
 <script src="/relogio-brasilia.js" defer></script>
 <script src="/config-agenda.js" defer></script>
@@ -1071,9 +1071,10 @@
       <div id="pg-agenda" style="display:none">
         <div class="pg-breadcrumb">Agenda</div>
         <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:16px;flex-wrap:wrap">
-          <h2 style="font-size:22px;font-weight:800;letter-spacing:-0.4px;margin:0">Todos os agendamentos</h2>
+          <h2 style="font-size:22px;font-weight:800;letter-spacing:-0.4px;margin:0">Agenda de atendimentos</h2>
           <button onclick="window.open('/negocio/exportar/agendamentos.csv','_blank')" style="padding:8px 14px;border-radius:8px;background:none;border:1px solid var(--borda);color:var(--muted);font-family:inherit;font-size:12px;font-weight:600;cursor:pointer">⬇ Exportar CSV</button>
         </div>
+        <div class="agenda-period" aria-label="Período da agenda"><button type="button" id="agenda-prev-month" aria-label="Mês anterior">‹</button><div class="agenda-period-fields"><label for="agenda-month">Mês</label><select id="agenda-month" aria-label="Mês"></select><label for="agenda-year">Ano</label><input type="number" id="agenda-year" min="1900" max="9998" step="1" inputmode="numeric" aria-label="Ano"></div><button type="button" id="agenda-next-month" aria-label="Próximo mês">›</button><button type="button" id="agenda-current-month">Mês atual</button></div>
         <div class="ag-filters" style="margin-bottom:14px">
           <button class="ag-filter-btn ativo" onclick="filtrarAg('',this)">Todos</button>
           <button class="ag-filter-btn" onclick="filtrarAg('pendente',this)">Pendentes</button>
@@ -1082,7 +1083,7 @@
           <button class="ag-filter-btn" onclick="filtrarAg('cancelado',this)">Cancelados</button>
           <button class="ag-filter-btn" onclick="filtrarAg('concluido',this)">Concluídos</button>
         </div>
-        <div class="agenda-toolbar"><label>Buscar cliente ou serviço<input type="search" id="agenda-search" placeholder="Nome, telefone ou serviço" oninput="renderAgendaFiltrada()"></label><label>Data<input type="date" id="agenda-date" onchange="renderAgendaFiltrada()"></label><button type="button" onclick="document.getElementById('agenda-search').value='';document.getElementById('agenda-date').value='';renderAgendaFiltrada()">Limpar filtros</button></div><div id="agenda-count" class="agenda-count" role="status"></div>
+        <div class="agenda-toolbar"><label>Buscar cliente ou serviço<input type="search" id="agenda-search" placeholder="Nome, telefone ou serviço" oninput="renderAgendaFiltrada()"></label><label>Data<input type="date" id="agenda-date" onchange="AgendaCalendar.selectDay(this.value)"></label><button type="button" onclick="document.getElementById('agenda-search').value='';document.getElementById('agenda-date').value='';renderAgendaFiltrada()">Limpar filtros</button></div><div id="agenda-count" class="agenda-count" role="status"></div>
         <div class="calendar-switch"><div class="calendar-switch-buttons"><button type="button" id="calendar-mode" aria-pressed="true">Calendário</button><button type="button" id="list-mode" aria-pressed="false">Lista</button></div><small>Horário de Brasília · Clique para abrir uma reserva</small></div>
         <div id="calendar-panel" class="calendar-panel"><div class="calendar-legend"><span><i style="background:#087e59"></i>Confirmado</span><span><i style="background:#a16207"></i>Pendente</span><span><i style="background:#2563eb"></i>Reagendado</span><span><i style="background:#64748b"></i>Concluído</span><span><i style="background:#b91c1c"></i>Cancelado / bloqueado</span></div><p id="calendar-feedback" role="status">Carregando calendário…</p><div id="agenda-calendar"></div></div>
         <div id="ag-lista-full" style="background:var(--card);border:1px solid var(--borda);border-radius:var(--r);overflow:hidden"></div>
@@ -1252,8 +1253,8 @@
 
     <!-- FOOTER -->
     <div style="padding:14px 24px;border-top:1px solid var(--borda);display:flex;justify-content:space-between;align-items:center;flex-shrink:0">
-      <span style="font-size:11px;color:var(--muted)">© 2025 AgendaOK · Painel profissional de agendamentos</span>
-      <span style="font-size:11px;color:var(--muted2)">v2.0 · <span id="ft-update">Atualizado agora</span></span>
+      <span style="font-size:11px;color:var(--muted)">© 2026 AgendaOK · Painel profissional de agendamentos</span>
+      <span style="font-size:11px;color:var(--muted2)">Version 3.0 · <span id="ft-update">Atualizado agora</span></span>
     </div>
 
   </div><!-- /main -->
@@ -2267,14 +2268,16 @@ function renderAgRow(a, showActions = false) {
 }
 
 let agendaRows=[],agendaRequest=0;
-function renderAgendaFiltrada(){
+function renderAgendaFiltrada(syncCalendar=true){
  const el=document.getElementById('ag-lista-full'),search=(document.getElementById('agenda-search').value||'').trim().toLocaleLowerCase('pt-BR'),date=document.getElementById('agenda-date').value;
- const rows=agendaRows.filter(a=>(!date||a.data===date)&&(!search||[a.nome,a.telefone,a.servico,a.funcionario_nome].some(v=>String(v||'').toLocaleLowerCase('pt-BR').includes(search))));
- document.getElementById('agenda-count').textContent=rows.length+' agendamento(s) encontrado(s)';
- if(window.AgendaCalendar)window.AgendaCalendar.refresh();
+ const rows=agendaRows.filter(a=>(!filtroAg||a.status===filtroAg)&&(!date||a.data===date)&&(!search||[a.nome,a.telefone,a.servico,a.funcionario_nome].some(v=>String(v||'').toLocaleLowerCase('pt-BR').includes(search))));
+ document.getElementById('agenda-count').textContent=rows.length+' agendamento(s) no período selecionado';
+ if(syncCalendar&&window.AgendaCalendar)window.AgendaCalendar.refresh();
  el.replaceChildren();
  if(!rows.length){const empty=document.createElement('p');empty.className='agenda-empty';empty.textContent='Nenhum agendamento encontrado. Experimente alterar os filtros.';el.append(empty);return}
+ let lastDay='';
  for(const a of rows){
+   if(a.data!==lastDay){lastDay=a.data;const day=document.createElement('h3');day.className='agenda-day-heading';day.textContent=new Date(a.data+'T12:00:00Z').toLocaleDateString('pt-BR',{timeZone:'UTC',weekday:'long',day:'numeric',month:'long',year:'numeric'});el.append(day);}
    const row=document.createElement('div');row.className='agenda-item';
    const dateBox=document.createElement('div');dateBox.className='agenda-time';dateBox.textContent=(a.data||'').split('-').reverse().slice(0,2).join('/')+' · '+(a.horario||'');
    const info=document.createElement('div');info.className='agenda-info';const name=document.createElement('strong');name.textContent=a.nome||'Cliente';const desc=document.createElement('small');desc.textContent=[a.servico||a.servico_nome,a.funcionario_nome,a.telefone].filter(Boolean).join(' · ');info.append(name,desc);
@@ -2284,9 +2287,10 @@ function renderAgendaFiltrada(){
    row.append(dateBox,info,badge,price,open);el.append(row);
  }
 }
-async function carregarAgFull(status=''){
- filtroAg=status;const request=++agendaRequest;const el=document.getElementById('ag-lista-full');el.textContent='Carregando agendamentos…';
- try{const r=await fetch('/negocio/agendamentos'+(status?'?status='+encodeURIComponent(status):''),{credentials:'include'});if(!r.ok)throw Error('Não foi possível carregar os agendamentos.');const d=await r.json();if(request!==agendaRequest)return;agendaRows=d.agendamentos||[];renderAgendaFiltrada()}catch(e){if(request!==agendaRequest)return;agendaRows=[];el.textContent=e.message;document.getElementById('agenda-count').textContent=''}
+async function carregarAgFull(status='',syncCalendar=true){
+ filtroAg=status;const request=++agendaRequest;const el=document.getElementById('ag-lista-full');el.textContent='Carregando agendamentos…';document.getElementById('agenda-count').textContent='Carregando período…';
+ const period=window.AgendaCalendar?.period()||(()=>{const d=new Date(Date.now()-10800000);const y=d.getUTCFullYear(),m=d.getUTCMonth();return {inicio:new Date(Date.UTC(y,m,1)).toISOString().slice(0,10),fim:new Date(Date.UTC(y,m+1,1)).toISOString().slice(0,10)}})();
+ try{const r=await fetch('/negocio/agenda-calendario?'+new URLSearchParams(period),{credentials:'include',cache:'no-store'});if(!r.ok)throw Error('Não foi possível carregar os agendamentos.');const d=await r.json();if(request!==agendaRequest)return;agendaRows=d.agendamentos||[];renderAgendaFiltrada(syncCalendar)}catch(e){if(request!==agendaRequest)return;agendaRows=[];el.textContent=e.message;document.getElementById('agenda-count').textContent='';if(syncCalendar)window.AgendaCalendar?.refresh()}
 }
 
 function filtrarAg(s, el) {
