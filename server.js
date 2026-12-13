@@ -101,6 +101,8 @@ app.use('/extras',        require('./routes/extras'));
 app.use('/admin',         require('./routes/admin'));
 app.use('/pagamento',     require('./routes/pagamento'));
 app.use('/funcionarios',  require('./routes/funcionarios'));
+app.use('/gestao-api', require('./routes/gestao'));
+app.get('/gestao', (_, res) => res.sendFile(path.join(__dirname,'public','gestao.html')));
 
 app.get('/cadastro',         (_, res) => res.sendFile(path.join(__dirname, 'public', 'cadastro.html')));
 app.get('/login',            (_, res) => res.sendFile(path.join(__dirname, 'public', 'login.html')));
