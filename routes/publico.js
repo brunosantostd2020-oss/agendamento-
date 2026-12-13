@@ -6,7 +6,8 @@ const { pool } = require('../middleware/database');
 const { enviarConfirmacao } = require('../middleware/email');
 const { enviarEmail } = require('../middleware/mailer');
 const { enviarPushUsuario } = require('../middleware/push');
-const { hojeBR, minutos, buscarOcupacoes, contarProfissionais, temConflito } = require('../middleware/agenda');
+const { hojeBR, minutos, buscarOcupacoes, contarProfissionais, temConflito, withBookingLock, checkBooking } = require('../middleware/agenda');
+const { validDate, normalizeTime } = require('../middleware/agendaRules');
 
 router.get('/:slug/info', async (req, res) => {
   try {
@@ -33,7 +34,7 @@ router.get('/:slug/info', async (req, res) => {
 
 router.get('/:slug/horarios', async (req, res) => {
   const { data, funcionario_id, dur } = req.query;
-  if (!data) return res.status(400).json({ erro: 'Data obrigatória.' });
+  if (!validDate(data)) return res.status(400).json({ erro: 'Data inválida.' });
   try {
     const r = await pool.query('SELECT * FROM usuarios WHERE slug=$1 AND ativo=true', [req.params.slug]);
     if (!r.rows.length) return res.status(404).json({ erro: 'Negócio não encontrado.' });
@@ -114,11 +115,11 @@ router.get('/:slug/horarios', async (req, res) => {
 });
 
 router.post('/:slug/agendar', async (req, res) => {
-  const { nome, telefone, servico, servico_id, preco_servico, data, horario, obs, funcionario_id, funcionario_nome, forma_pagamento } = req.body || {};
+  let { nome, telefone, servico, servico_id, preco_servico, data, horario, obs, funcionario_id, funcionario_nome, forma_pagamento } = req.body || {};
   const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
   if (![nome, telefone, data, horario].every(v => typeof v === 'string' && v.trim()))
     return res.status(400).json({ erro: 'Preencha todos os campos obrigatórios.' });
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(data) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(horario))
+  if (!validDate(data) || !(horario = normalizeTime(horario)))
     return res.status(400).json({ erro: 'Data ou horário inválido.' });
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
     return res.status(400).json({ erro: 'E-mail inválido.' });
@@ -128,25 +129,6 @@ router.post('/:slug/agendar', async (req, res) => {
     const r = await pool.query('SELECT * FROM usuarios WHERE slug=$1 AND ativo=true', [req.params.slug]);
     if (!r.rows.length) return res.status(404).json({ erro: 'Negócio não encontrado.' });
     const u = r.rows[0];
-    // Conflito considerando duração do serviço e equipe (mesma regra da listagem)
-    let durNova = 0;
-    if (servico_id) {
-      const s = (await pool.query(
-        'SELECT duracao FROM servicos WHERE id=$1 AND negocio_id=$2', [servico_id, u.id]
-      )).rows[0];
-      durNova = s ? (parseInt(s.duracao) || 0) : 0;
-    }
-    const [ocupacoes, numProfs] = await Promise.all([
-      buscarOcupacoes(u.id, data),
-      contarProfissionais(u.id),
-    ]);
-    if (numProfs > 0 && !funcionario_id) {
-      return res.status(400).json({ erro: 'Selecione um profissional para continuar.' });
-    }
-    if (temConflito({ ini: minutos(horario), dur: durNova, funcionarioId: funcionario_id || null, ocupacoes, numProfs })) {
-      return res.status(409).json({ erro: 'Horário já reservado. Escolha outro.' });
-    }
-
     const agora   = new Date().toLocaleString('pt-BR');
     const tokenC  = uuidv4().replace(/-/g,'');
     const tokenA  = uuidv4().replace(/-/g,'');
@@ -154,13 +136,18 @@ router.post('/:slug/agendar', async (req, res) => {
     const agId    = uuidv4();
     const base    = process.env.BASE_URL || '';
 
-    await pool.query(
+    await withBookingLock(u.id, async client => {
+      const {service, professional} = await checkBooking(client,{negocioId:u.id,data,horario,funcionarioId:funcionario_id,servicoId:servico_id,config:u.config,publicBooking:true,requireProfessional:true});
+      if (service) { servico = service.nome; preco_servico = service.preco; }
+      if (professional) funcionario_nome = professional.nome;
+      await client.query(
       `INSERT INTO agendamentos (id,negocio_id,negocio_slug,nome,email,telefone,servico,servico_id,preco_servico,obs,data,horario,status,token_cancel,token_avalia,token_confirm,funcionario_id,forma_pagamento,criado_em,atualizado_em)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'pendente',$13,$14,$15,$16,$17,$18,$18)`,
       [agId, u.id, u.slug, nome.trim(), email.trim().toLowerCase(), telefone.trim(),
        servico||'', servico_id||null, preco_servico||null, obs||'', data, horario,
        tokenC, tokenA, tokenCF, funcionario_id||null, formaPag, agora]
-    );
+      );
+    });
 
     const [ano, mes, dia] = data.split('-');
     const dataFmt = `${dia}/${mes}/${ano}`;
@@ -229,7 +216,7 @@ router.post('/:slug/agendar', async (req, res) => {
       : null;
 
     res.status(201).json({ sucesso: true, link_confirmar: linkConfirmar, wpp_dono: msgWppDono });
-  } catch(e) { console.error(e); res.status(500).json({ erro: 'Erro interno.' }); }
+  } catch(e) { if(e.status) return res.status(e.status).json({erro:e.message}); console.error(e); res.status(500).json({ erro: 'Erro interno.' }); }
 });
 
 async function enviarConfirmacaoCompleta({ nomeCliente, emailCliente, nomeNegocio, data, horario, servico, preco, corNegocio, emailNegocio, senhaEmailNegocio, linkCancelar, linkAvaliar }) {

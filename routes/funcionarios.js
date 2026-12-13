@@ -3,6 +3,7 @@ const router  = express.Router();
 const { v4: uuidv4 } = require('uuid');
 const { pool } = require('../middleware/database');
 const { requireAuth } = require('../middleware/auth');
+const { withBookingLock, checkBooking, BookingError } = require('../middleware/agenda');
 
 // ── FILTRO DE PERÍODO ─────────────────────────────────────────
 // Aceita ?de=YYYY-MM-DD&ate=YYYY-MM-DD (semana/quinzena/intervalo livre)
@@ -105,12 +106,19 @@ router.post('/', requireAuth, async (req, res) => {
 router.patch('/agendamento/:agId/vincular', requireAuth, async (req, res) => {
   const { funcionario_id } = req.body;
   try {
-    await pool.query(
-      'UPDATE agendamentos SET funcionario_id=$1 WHERE id=$2 AND negocio_id=$3',
-      [funcionario_id||null, req.params.agId, req.session.userId]
-    );
+    const uid = req.session.userId;
+    await withBookingLock(uid, async client => {
+      const ag = (await client.query('SELECT * FROM agendamentos WHERE id=$1 AND negocio_id=$2 FOR UPDATE',[req.params.agId,uid])).rows[0];
+      if(!ag) throw new BookingError('Agendamento não encontrado.',404);
+      if(funcionario_id) {
+        const f = (await client.query('SELECT id FROM funcionarios WHERE id=$1 AND negocio_id=$2 AND ativo=true',[funcionario_id,uid])).rows[0];
+        if(!f) throw new BookingError('Profissional indisponível.',400);
+      }
+      if(['pendente','confirmado','reagendado'].includes(ag.status)) await checkBooking(client,{negocioId:uid,data:ag.data,horario:ag.horario,funcionarioId:funcionario_id,servicoId:ag.servico_id,ignoreId:ag.id});
+      await client.query('UPDATE agendamentos SET funcionario_id=$1 WHERE id=$2 AND negocio_id=$3',[funcionario_id||null,ag.id,uid]);
+    });
     res.json({ sucesso: true });
-  } catch(e) { res.status(500).json({ erro: e.message }); }
+  } catch(e) { res.status(e.status||500).json({erro:e.status?e.message:'Erro interno.'}); }
 });
 
 // ── RELATÓRIO DE COMISSÃO (/:id/comissao — estático antes de /:id) ──
