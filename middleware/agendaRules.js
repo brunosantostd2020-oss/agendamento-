@@ -33,7 +33,7 @@ function overlap(a,b,c,d){return a<d&&c<b;}
 function blockWindow(value,config){
  if(value==='todos')return [0,1440];
  const range=typeof value==='string'&&value.match(/^(\d{2}:\d{2})-(\d{2}:\d{2})$/);
- if(range&&normalizeTime(range[1])&&normalizeTime(range[2])&&minutes(range[2])>minutes(range[1]))return [minutes(range[1]),minutes(range[2])];
+ if(range&&normalizeTime(range[1])&&(range[2]==='24:00'||normalizeTime(range[2]))&&minutes(range[2])>minutes(range[1]))return [minutes(range[1]),minutes(range[2])];
  const h=normalizeTime(value);if(!h)return null;
  const g=grid(config).map(minutes), gaps=g.slice(1).map((v,i)=>v-g[i]).filter(v=>v>0);
  return [minutes(h),Math.min(1440,minutes(h)+(Number(config?.grade_passo)|| (gaps.length?Math.min(...gaps):60)))];

@@ -365,7 +365,7 @@ router.post('/bloquear', requireAuth, async (req,res)=>{
    if(!w)throw new BookingError('Informe todos, HH:MM ou HH:MM-HH:MM.',400);
    // Store exact range so changes to the grid cannot change a block's duration.
    const fmt=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
-   const stored=horario==='todos'?'todos':(w[1]===1440?horario:fmt(w[0])+'-'+fmt(w[1]));
+   const stored=horario==='todos'?'todos':fmt(w[0])+'-'+fmt(w[1]);
    for(const day of dates){
     const occupied=await buscarOcupacoes(uid,day,null,client);
     if(occupied.some(o=>overlap(o.ini,o.fim,...w)))throw new BookingError('Existem agendamentos em '+day.split('-').reverse().join('/')+'. Reagende ou cancele antes de bloquear.');
