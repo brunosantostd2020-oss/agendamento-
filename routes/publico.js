@@ -114,9 +114,14 @@ router.get('/:slug/horarios', async (req, res) => {
 });
 
 router.post('/:slug/agendar', async (req, res) => {
-  const { nome, email, telefone, servico, servico_id, preco_servico, data, horario, obs, funcionario_id, funcionario_nome, forma_pagamento } = req.body;
-  if (!nome || !telefone || !data || !horario)
+  const { nome, telefone, servico, servico_id, preco_servico, data, horario, obs, funcionario_id, funcionario_nome, forma_pagamento } = req.body || {};
+  const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  if (![nome, telefone, data, horario].every(v => typeof v === 'string' && v.trim()))
     return res.status(400).json({ erro: 'Preencha todos os campos obrigatórios.' });
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(data) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(horario))
+    return res.status(400).json({ erro: 'Data ou horário inválido.' });
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+    return res.status(400).json({ erro: 'E-mail inválido.' });
   // Forma de pagamento é opcional; só aceita valores conhecidos (evita lixo no banco)
   const formaPag = ['pix','local'].includes(forma_pagamento) ? forma_pagamento : '';
   try {
@@ -200,8 +205,8 @@ router.post('/:slug/agendar', async (req, res) => {
     }).catch(() => {});
 
     // E-mail com links de cancelar e avaliar
-    enviarConfirmacaoCompleta({
-      nomeCliente: nome.trim(), emailCliente: email.trim().toLowerCase(),
+    if (email) enviarConfirmacaoCompleta({
+      nomeCliente: nome.trim(), emailCliente: email,
       nomeNegocio: u.nome_negocio, data, horario, servico: servico||'',
       preco: preco_servico, corNegocio: u.config.cor||'#0d9488',
       emailNegocio: u.config.email_negocio||'', senhaEmailNegocio: u.config.email_senha||'',

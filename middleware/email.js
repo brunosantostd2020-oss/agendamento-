@@ -2,7 +2,7 @@ const { enviarEmail } = require('./mailer');
 
 // ── 1. Boas-vindas ao novo cadastro ─────────────────────────
 
-async function enviarBoasVindas({ nome, email, senha, nomeNegocio, nicho, plano, slug }) {
+async function enviarBoasVindas({ nome, email, nomeNegocio, nicho, plano, slug }) {
   const planoNomes = { pro: 'Pro — R$ 69,90/mês', basico: 'Pro — R$ 69,90/mês', profissional: 'Pro — R$ 69,90/mês', premium: 'Pro — R$ 69,90/mês' };
   const linkPainel = process.env.BASE_URL ? process.env.BASE_URL + '/painel' : 'seu-site.railway.app/painel';
   const linkAgendar = process.env.BASE_URL ? process.env.BASE_URL + '/agendar/' + slug : 'seu-site.railway.app/agendar/' + slug;
@@ -34,10 +34,7 @@ async function enviarBoasVindas({ nome, email, senha, nomeNegocio, nicho, plano,
             <td style="padding:8px 0;font-size:14px;color:#64748b;font-weight:600;width:35%">E-mail</td>
             <td style="padding:8px 0;font-size:14px;color:#0f172a;font-weight:700">${email}</td>
           </tr>
-          <tr style="border-top:1px solid #dcfce7">
-            <td style="padding:8px 0;font-size:14px;color:#64748b;font-weight:600">Senha</td>
-            <td style="padding:8px 0;font-size:14px;color:#0f172a;font-weight:700">${senha}</td>
-          </tr>
+          
           <tr style="border-top:1px solid #dcfce7">
             <td style="padding:8px 0;font-size:14px;color:#64748b;font-weight:600">Negócio</td>
             <td style="padding:8px 0;font-size:14px;color:#0f172a;font-weight:700">${nomeNegocio}</td>
