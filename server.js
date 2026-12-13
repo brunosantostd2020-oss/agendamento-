@@ -192,10 +192,12 @@ async function runInits() {
   const { initDemo } = require('./middleware/demo');
   await safe(initDemo,         'initDemo');
   await safe(require('./middleware/clientExperience').initialize,'initClientExperience');
+  await safe(require('./middleware/bookingFunnel').cleanup,'initBookingFunnel');
   console.log('✅ Todas as migrations concluídas');
 }
 
 runInits().catch(e => console.error('Erro nas migrations:', e.message));
+setInterval(()=>require('./middleware/bookingFunnel').cleanup().catch(()=>{}),86400000).unref();
 let clientReminderRunning=false;
 setInterval(async()=>{if(clientReminderRunning)return;clientReminderRunning=true;try{await require('./middleware/clientExperience').run()}catch(e){console.error('Lembretes cliente:',e.message)}finally{clientReminderRunning=false}},30000);
 
