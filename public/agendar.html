@@ -352,7 +352,7 @@
 </div>
 
 <div class="content">
- <div class="booking-intro" id="booking-intro"><span id="booking-kicker">ETAPA 01 / 04</span><h1 id="booking-title">Vamos agendar?</h1><p id="booking-subtitle">Preencha seus dados para começar.</p></div>
+ <div class="booking-summary" id="booking-summary" hidden aria-live="polite"></div><div class="booking-intro" id="booking-intro"><span id="booking-kicker">ETAPA 01 / 04</span><h1 id="booking-title">Vamos agendar?</h1><p id="booking-subtitle">Preencha seus dados para começar.</p></div>
 
  <!-- S1 -->
  <div class="sec ativa" id="s1">
@@ -724,10 +724,11 @@ function aplicarCor(cor){
 
 function esc(s){return(s||'').replace(/'/g,"\\'")}
 
+function updateBookingSummary(){const n=document.getElementById('booking-summary');const parts=[E.srvNome,E.funcNome,E.data?E.data.split('-').reverse().join('/'):'',E.horario].filter(Boolean);n.hidden=!parts.length||E.passo===5;n.textContent=parts.join(' · ');}
 function selSrv(id,nome,preco,dur,el){
  document.querySelectorAll('.srv-opt').forEach(e=>e.classList.remove('sel'));
  el.classList.add('sel');
- E.srvId=id;E.srvNome=nome;E.srvPreco=preco;E.srvDur=dur;
+ E.srvId=id;E.srvNome=nome;E.srvPreco=preco;E.srvDur=dur;updateBookingSummary();
  // Se já tinha data escolhida, atualiza a grade (duração muda a disponibilidade)
  if(E.data){E.horario=null;selData(E.data);}
 }
@@ -753,7 +754,7 @@ function selProf(id, nomeOuEl, el) {
     return;
   }
   E.funcId   = id || null;
-  E.funcNome = nomeOuEl || '';
+  E.funcNome = nomeOuEl || '';updateBookingSummary();
   document.querySelectorAll('.prof-item').forEach(p => p.classList.remove('sel'));
   document.querySelectorAll('.prof-qualquer').forEach(p => p.classList.remove('sel'));
   if (el) el.classList.add('sel');
@@ -764,7 +765,7 @@ function selProf(id, nomeOuEl, el) {
 function voltar(){if(E.passo>1)ir(E.passo-1);}
 
 function ir(n){
- E.passo=n;
+ E.passo=n;updateBookingSummary();
  const stepText=[null,['Vamos agendar?','Preencha seus dados para começar.'],['Escolha seu atendimento','Selecione o serviço e o profissional de sua preferência.'],['Encontre seu horário','Escolha a melhor data e um horário disponível.'],['Revise sua reserva','Confira os detalhes antes de enviar a solicitação.']];
  document.getElementById('booking-intro').hidden=n===5;
  if(n<5){document.getElementById('booking-kicker').textContent='ETAPA 0'+n+' / 04';document.getElementById('booking-title').textContent=stepText[n][0];document.getElementById('booking-subtitle').textContent=stepText[n][1];}
@@ -837,14 +838,14 @@ function mesPrx(){E.mes++;if(E.mes>11){E.mes=0;E.ano++;}renderCal();}
 let slotRequest=0;
 async function selData(iso){
  const request=++slotRequest;
- E.data=iso;E.horario=null;renderCal();
+ E.data=iso;E.horario=null;updateBookingSummary();renderCal();
  const sec=document.getElementById('hr-sec'),load=document.getElementById('hr-load'),grade=document.getElementById('hr-grade');
  sec.style.display='block';load.style.display='block';grade.innerHTML='';
  setTimeout(()=>sec.scrollIntoView({behavior:'smooth',block:'nearest'}),100);
  try{
  const r=await fetch('/p/'+slug+'/horarios?data='+iso
    +(E.funcId?'&funcionario_id='+encodeURIComponent(E.funcId):'')
-   +(E.srvDur?'&dur='+encodeURIComponent(E.srvDur):''));
+   +(E.srvDur?'&dur='+encodeURIComponent(E.srvDur):'')+(E.srvId?'&servico_id='+encodeURIComponent(E.srvId):''));
  const d=await r.json();
  if(request!==slotRequest)return;
  if(!r.ok)throw new Error('Não foi possível buscar horários.');
@@ -873,7 +874,7 @@ async function selData(iso){
  }catch(e){if(request!==slotRequest)return;load.style.display='none';grade.innerHTML='<p style="color:var(--vermelho);font-size:13px;grid-column:1/-1">Erro. Tente novamente.</p>';}
 }
 
-function selHr(h){E.horario=h;document.querySelectorAll('.hr-btn').forEach(b=>b.classList.toggle('sel',b.textContent.trim()===h));}
+function selHr(h){E.horario=h;updateBookingSummary();document.querySelectorAll('.hr-btn').forEach(b=>b.classList.toggle('sel',b.textContent.trim()===h));}
 
 // Verifica, para a data escolhida, quais profissionais estão com a agenda lotada
 // e desabilita a seleção deles na lista (ficam marcados como "indisponível").
@@ -953,10 +954,12 @@ function copiarPix(){
 
 async function confirmar(){
  const btn=document.getElementById('btn-prox');
+ if(btn.disabled)return;
  btn.disabled=true;btn.textContent='Enviando...';
  try{
  const r=await fetch('/p/'+slug+'/agendar',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({nome:document.getElementById('nome').value.trim(),email:g('email-cliente'),telefone:document.getElementById('telefone').value.trim(),servico:E.srvNome,servico_id:E.srvId,preco_servico:E.srvPreco,obs:g('obs'),data:E.data,horario:E.horario,funcionario_id:E.funcId||null,funcionario_nome:E.funcNome||'',forma_pagamento:E.formaPag||''})});
  const d=await r.json();
+ if(r.status===409){toast(d.erro||'Horário indisponível. Escolha outro.','err');btn.disabled=false;ir(3);selData(E.data);return;}
  if(!r.ok)throw new Error(d.erro||'Erro');
  const detail=document.getElementById('success-details');detail.textContent=[E.data.split('-').reverse().join('/')+' às '+E.horario,E.srvNome,E.funcNome].filter(Boolean).join(' · ');
  ir(5);

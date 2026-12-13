@@ -1,5 +1,5 @@
 const { pool } = require('./database');
-const { publicSlotError } = require('./agendaRules');
+const { slotRule, duration, occupancyConflict } = require('./agendaRules');
 
 class BookingError extends Error {
   constructor(message, status = 409) { super(message); this.status = status; }
@@ -19,11 +19,11 @@ async function withBookingLock(negocioId, fn) {
   } finally { client.release(); }
 }
 async function checkBooking(client, { negocioId, data, horario, funcionarioId, servicoId, ignoreId, config, publicBooking = false, requireProfessional = false }) {
-  if (publicBooking) {
-    const blocked = (await client.query('SELECT horario FROM horarios_bloqueados WHERE negocio_id=$1 AND data=$2', [negocioId,data])).rows.map(r=>r.horario);
-    const error = publicSlotError(config, data, horario, blocked);
-    if (error) throw new BookingError(error);
-  }
+  // Read the latest settings inside the same transaction as the reservation.
+  const u=(await client.query('SELECT config,ativo FROM usuarios WHERE id=$1',[negocioId])).rows[0];
+  if(!u||!u.ativo)throw new BookingError('Estabelecimento indisponível.',404);
+  config=u.config||{};
+  const blocked=(await client.query('SELECT horario FROM horarios_bloqueados WHERE negocio_id=$1 AND data=$2',[negocioId,data])).rows.map(r=>r.horario);
   let service = null;
   if (servicoId) {
     service = (await client.query('SELECT nome, preco, duracao, ativo FROM servicos WHERE id=$1 AND negocio_id=$2', [servicoId,negocioId])).rows[0];
@@ -34,11 +34,16 @@ async function checkBooking(client, { negocioId, data, horario, funcionarioId, s
     professional = (await client.query('SELECT nome, ativo FROM funcionarios WHERE id=$1 AND negocio_id=$2', [funcionarioId,negocioId])).rows[0];
     if (!professional || (!professional.ativo && !ignoreId)) throw new BookingError('Profissional indisponível.',400);
   }
+  if(publicBooking&&!servicoId&&!ignoreId){
+    const active=(await client.query('SELECT 1 FROM servicos WHERE negocio_id=$1 AND ativo=true LIMIT 1',[negocioId])).rowCount;
+    if(active)throw new BookingError('Selecione um serviço.',400);
+  }
+  const error=slotRule(config,data,horario,blocked,service?.duracao,{publicBooking});
+  if(error)throw new BookingError(error);
   const occupancies = await buscarOcupacoes(negocioId,data,ignoreId,client);
   const count = await contarProfissionais(negocioId,client);
   if (requireProfessional && count > 0 && !funcionarioId) throw new BookingError('Selecione um profissional.',400);
-  if (temConflito({ini:minutos(horario),dur:service?.duracao,funcionarioId,ocupacoes:occupancies,numProfs:count})) throw new BookingError('Horário já reservado. Escolha outro.');
-  if (publicBooking && Number(config?.intervalo)>0 && occupancies.some(o => (!funcionarioId || !o.func || o.func===funcionarioId) && Math.abs(minutos(horario)-o.ini)>0 && Math.abs(minutos(horario)-o.ini)<Number(config.intervalo))) throw new BookingError('Horário indisponível pelo intervalo de atendimento.');
+  if (temConflito({ini:minutos(horario),dur:service?.duracao,funcionarioId,ocupacoes:occupancies,numProfs:count,intervalo:config.intervalo})) throw new BookingError('Horário já reservado ou sem intervalo suficiente. Escolha outro.');
   return { service, professional };
 }
 
@@ -66,8 +71,8 @@ async function buscarOcupacoes(negocioId, data, ignorarId, db = pool) {
     .filter(r => !ignorarId || r.id !== ignorarId)
     .map(r => {
       const ini = minutos(r.horario);
-      const dur = parseInt(r.duracao) || 0;
-      return { ini, fim: ini + Math.max(dur, 1), func: r.funcionario_id || null };
+      const dur = duration(r.duracao);
+      return { ini, fim: ini + dur, func: r.funcionario_id || null };
     });
 }
 
@@ -81,14 +86,6 @@ async function contarProfissionais(negocioId, db = pool) {
 // — Sem equipe: qualquer sobreposição bloqueia (1 atendimento por vez).
 // — Com equipe: profissional escolhido ocupado bloqueia; senão bloqueia
 //   apenas quando TODOS os profissionais estão ocupados (capacidade cheia).
-function temConflito({ ini, dur, funcionarioId, ocupacoes, numProfs }) {
-  const fim = ini + Math.max(parseInt(dur) || 0, 1);
-  const sobrepostos = ocupacoes.filter(o => ini < o.fim && o.ini < fim);
-  if (numProfs > 0) {
-    if (funcionarioId && sobrepostos.some(o => o.func === funcionarioId)) return true;
-    return sobrepostos.length >= numProfs;
-  }
-  return sobrepostos.length >= 1;
-}
+function temConflito(args) { return occupancyConflict(args); }
 
 module.exports = { hojeBR, minutos, buscarOcupacoes, contarProfissionais, temConflito, withBookingLock, checkBooking, BookingError };

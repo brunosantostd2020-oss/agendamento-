@@ -12,8 +12,8 @@ const { v4: uuidv4 } = require('uuid');
 const { pool } = require('../middleware/database');
 const { requireAuth } = require('../middleware/auth');
 const nodemailer = require('nodemailer');
-const { withBookingLock, checkBooking, BookingError } = require('../middleware/agenda');
-const { validDate, normalizeTime, previousMonth } = require('../middleware/agendaRules');
+const { withBookingLock, checkBooking, BookingError, buscarOcupacoes } = require('../middleware/agenda');
+const { validDate, normalizeTime, previousMonth, blockWindow, overlap, slotRule } = require('../middleware/agendaRules');
 
 // GET /negocio/painel
 router.get('/painel', requireAuth, async (req, res) => {
@@ -185,10 +185,14 @@ router.patch('/agendamentos/:id/status', requireAuth, async (req, res) => {
   const statusValidos = ['pendente','confirmado','cancelado','concluido','reagendado'];
   if (!statusValidos.includes(status)) return res.status(400).json({ erro: 'Status inválido.' });
   try {
+    await withBookingLock(req.session.userId,async client=>{
+    const current=(await client.query('SELECT * FROM agendamentos WHERE id=$1 AND negocio_id=$2 FOR UPDATE',[req.params.id,req.session.userId])).rows[0];
+    if(!current)throw new BookingError('Agendamento não encontrado.',404);
+    if(['pendente','confirmado','reagendado'].includes(status)&&!['pendente','confirmado','reagendado'].includes(current.status))await checkBooking(client,{negocioId:req.session.userId,data:current.data,horario:current.horario,funcionarioId:current.funcionario_id,servicoId:current.servico_id,ignoreId:current.id,requireProfessional:true});
     const agora = new Date().toLocaleString('pt-BR');
     // Se concluído, atualiza também servico e preco_servico
     if (status === 'concluido' && servico_concluido) {
-      await pool.query(
+      await client.query(
         `UPDATE agendamentos SET status=$1, obs=$2, atualizado_em=$3,
          servico=$4, preco_servico=$5
          WHERE id=$6 AND negocio_id=$7`,
@@ -197,13 +201,14 @@ router.patch('/agendamentos/:id/status', requireAuth, async (req, res) => {
          req.params.id, req.session.userId]
       );
     } else {
-      await pool.query(
+      await client.query(
         'UPDATE agendamentos SET status=$1, obs=$2, atualizado_em=$3 WHERE id=$4 AND negocio_id=$5',
         [status, obs||'', agora, req.params.id, req.session.userId]
       );
     }
+    });
     res.json({ sucesso: true });
-  } catch(e) { res.status(500).json({ erro: e.message }); }
+  } catch(e) { res.status(e.status||500).json({ erro: e.status?e.message:'Erro interno.' }); }
 });
 
 // PATCH /negocio/agendamentos/:id/reagendar — dono move data/horário
@@ -292,12 +297,13 @@ router.get('/config', requireAuth, async (req, res) => {
 // PATCH /negocio/config
 router.patch('/config', requireAuth, async (req, res) => {
   try {
-    const r   = await pool.query('SELECT config, nome_negocio FROM usuarios WHERE id=$1', [req.session.userId]);
+    const result=await withBookingLock(req.session.userId,async client=>{
+    const r   = await client.query('SELECT config, nome_negocio FROM usuarios WHERE id=$1', [req.session.userId]);
     const u   = r.rows[0];
     if(!u)return res.status(404).json({erro:'Usuário não encontrado.'});
     const cfg = { ...u.config };
 
-    const campos = ['horarios','dias_uteis','telefone','descricao','cor','email_negocio','email_senha','endereco','instagram','intervalo','msg_confirmacao','pix_chave','pix_nome'];
+    const campos = ['horarios','dias_uteis','telefone','descricao','cor','email_negocio','email_senha','endereco','instagram','intervalo','msg_confirmacao','pix_chave','pix_nome','pausa_inicio','pausa_fim','grade_fim','grade_passo'];
     const body=req.body||{};
     for(const c of campos){if(body[c]!==undefined){if(typeof body[c]!=='string'&&!(c==='intervalo'&&typeof body[c]==='number'))return res.status(400).json({erro:'Configuração inválida: '+c});cfg[c]=body[c];}}
     if(body.horarios!==undefined){
@@ -308,7 +314,13 @@ router.patch('/config', requireAuth, async (req, res) => {
     if(body.intervalo!==undefined&&![0,5,10,15,20,30].includes(Number(body.intervalo)))return res.status(400).json({erro:'Intervalo inválido.'});
     if(body.nome_negocio!==undefined&&(typeof body.nome_negocio!=='string'||!body.nome_negocio.trim()||body.nome_negocio.length>120))return res.status(400).json({erro:'Nome do estabelecimento inválido.'});
     const nomeNegocio = body.nome_negocio?.trim() || u.nome_negocio;
-    await pool.query('UPDATE usuarios SET config=$1, nome_negocio=$2 WHERE id=$3', [JSON.stringify(cfg), nomeNegocio, req.session.userId]);
+    if((cfg.pausa_inicio||cfg.pausa_fim)&&(!normalizeTime(cfg.pausa_inicio)||!normalizeTime(cfg.pausa_fim)||cfg.pausa_inicio>=cfg.pausa_fim))return res.status(400).json({erro:'Pausa inválida.'});
+    if(cfg.grade_fim&&!normalizeTime(cfg.grade_fim))return res.status(400).json({erro:'Fechamento inválido.'});
+    if(cfg.grade_passo&&!['15','20','30','45','60'].includes(String(cfg.grade_passo)))return res.status(400).json({erro:'Frequência inválida.'});
+    await client.query('UPDATE usuarios SET config=$1, nome_negocio=$2 WHERE id=$3', [JSON.stringify(cfg), nomeNegocio, req.session.userId]);
+    return true;
+    });
+    if(!result||res.headersSent)return;
     // Limpar cache do /auth/me para refletir novas configs
     try {
       const authRouter = require('./auth');
@@ -340,21 +352,28 @@ router.post('/testar-email', requireAuth, async (req, res) => {
 });
 
 // POST /negocio/bloquear
-router.post('/bloquear', requireAuth, async (req, res) => {
-  const { data, horario, motivo } = req.body;
-  if (!data || !horario) return res.status(400).json({ erro: 'Data e horário obrigatórios.' });
-  try {
-    const u   = (await pool.query('SELECT config FROM usuarios WHERE id=$1', [req.session.userId])).rows[0];
-    const hrs = horario === 'todos' ? (u.config.horarios || '').split(',') : [horario];
-    const agora = new Date().toLocaleString('pt-BR');
-    for (const h of hrs) {
-      await pool.query(
-        'INSERT INTO horarios_bloqueados (id, negocio_id, data, horario, motivo, criado_em) VALUES ($1,$2,$3,$4,$5,$6)',
-        [uuidv4(), req.session.userId, data, h, motivo||'', agora]
-      );
-    }
-    res.json({ sucesso: true });
-  } catch(e) { res.status(500).json({ erro: e.message }); }
+router.post('/bloquear', requireAuth, async (req,res)=>{
+ const {data,ate,horario,motivo}=req.body||{};
+ if(!validDate(data)||typeof horario!=='string'||(ate!==undefined&&(!validDate(ate)||ate<data)))return res.status(400).json({erro:'Data ou horário inválido.'});
+ const dates=[];const end=ate||data;
+ for(let d=new Date(data+'T12:00:00Z');d.toISOString().slice(0,10)<=end;d.setUTCDate(d.getUTCDate()+1)){dates.push(d.toISOString().slice(0,10));if(dates.length>366)return res.status(400).json({erro:'Limite de 366 dias por bloqueio.'});}
+ const uid=req.session.userId;
+ try{
+  await withBookingLock(uid,async client=>{
+   const u=(await client.query('SELECT config FROM usuarios WHERE id=$1',[uid])).rows[0];
+   const config=u?.config||{},w=blockWindow(horario,config);
+   if(!w)throw new BookingError('Informe todos, HH:MM ou HH:MM-HH:MM.',400);
+   // Store exact range so changes to the grid cannot change a block's duration.
+   const fmt=n=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
+   const stored=horario==='todos'?'todos':(w[1]===1440?horario:fmt(w[0])+'-'+fmt(w[1]));
+   for(const day of dates){
+    const occupied=await buscarOcupacoes(uid,day,null,client);
+    if(occupied.some(o=>overlap(o.ini,o.fim,...w)))throw new BookingError('Existem agendamentos em '+day.split('-').reverse().join('/')+'. Reagende ou cancele antes de bloquear.');
+    const exists=(await client.query('SELECT 1 FROM horarios_bloqueados WHERE negocio_id=$1 AND data=$2 AND horario=$3',[uid,day,stored])).rowCount;
+    if(!exists)await client.query('INSERT INTO horarios_bloqueados(id,negocio_id,data,horario,motivo,criado_em) VALUES($1,$2,$3,$4,$5,$6)',[uuidv4(),uid,day,stored,typeof motivo==='string'?motivo.slice(0,300):'',new Date().toISOString()]);
+   }
+  });res.json({sucesso:true,dias:dates.length});
+ }catch(e){res.status(e.status||500).json({erro:e.status?e.message:'Não foi possível bloquear.'});}
 });
 
 // GET /negocio/bloqueados
@@ -371,7 +390,7 @@ router.get('/bloqueados', requireAuth, async (req, res) => {
 // DELETE /negocio/bloqueados/:id
 router.delete('/bloqueados/:id', requireAuth, async (req, res) => {
   try {
-    await pool.query('DELETE FROM horarios_bloqueados WHERE id=$1 AND negocio_id=$2', [req.params.id, req.session.userId]);
+    await withBookingLock(req.session.userId,client=>client.query('DELETE FROM horarios_bloqueados WHERE id=$1 AND negocio_id=$2',[req.params.id,req.session.userId]));
     res.json({ sucesso: true });
   } catch(e) { res.status(500).json({ erro: e.message }); }
 });

@@ -7,7 +7,7 @@ const { enviarConfirmacao } = require('../middleware/email');
 const { enviarEmail } = require('../middleware/mailer');
 const { enviarPushUsuario } = require('../middleware/push');
 const { hojeBR, minutos, buscarOcupacoes, contarProfissionais, temConflito, withBookingLock, checkBooking } = require('../middleware/agenda');
-const { validDate, normalizeTime } = require('../middleware/agendaRules');
+const { validDate, normalizeTime, grid, slotRule, duration } = require('../middleware/agendaRules');
 
 router.get('/:slug/info', async (req, res) => {
   try {
@@ -39,77 +39,24 @@ router.get('/:slug/horarios', async (req, res) => {
     const r = await pool.query('SELECT * FROM usuarios WHERE slug=$1 AND ativo=true', [req.params.slug]);
     if (!r.rows.length) return res.status(404).json({ erro: 'Negócio não encontrado.' });
     const u = r.rows[0];
-    // Verifica dias bloqueados apenas se o dono configurou restrição
-    const diasUteisCfg = u.config.dias_uteis ? u.config.dias_uteis.trim() : '';
-    if(diasUteisCfg) {
-      const diasUteis = diasUteisCfg.split(',').map(Number);
-      const diaSemana = new Date(data+'T12:00:00').getDay();
-      if (!diasUteis.includes(diaSemana)) return res.json({ horarios: [], mensagem: 'Dia não disponível.' });
+    const config=u.config||{};
+    const [ocupacoes,numProfs,blockedRows]=await Promise.all([buscarOcupacoes(u.id,data),contarProfissionais(u.id),pool.query('SELECT horario FROM horarios_bloqueados WHERE negocio_id=$1 AND data=$2',[u.id,data])]);
+    let durNova=duration(dur);
+    if(req.query.servico_id){
+      const service=(await pool.query('SELECT duracao FROM servicos WHERE id=$1 AND negocio_id=$2 AND ativo=true',[req.query.servico_id,u.id])).rows[0];
+      if(!service)return res.status(400).json({erro:'Serviço indisponível.'});
+      durNova=duration(service.duracao);
     }
-    const hoje   = hojeBR();
-    // Hora atual em Brasília (UTC-3) para filtrar horários já passados
-    const agoraBR   = new Date(Date.now() - 3*60*60*1000);
-    if (data < hoje) return res.json({ horarios: [], mensagem: 'Data no passado.' });
-
-    const todos = (u.config.horarios||'').split(',').map(h=>h.trim()).filter(Boolean);
-    const intervalo = parseInt(u.config.intervalo) || 0;
-
-    // Ocupações (com duração do serviço) + tamanho da equipe
-    const [ocupacoes, numProfs] = await Promise.all([
-      buscarOcupacoes(u.id, data),
-      contarProfissionais(u.id),
-    ]);
-
-    // Horários bloqueados pelo dono (dia inteiro ou horário específico)
-    const bloqRows = (await pool.query(
-      'SELECT horario FROM horarios_bloqueados WHERE negocio_id=$1 AND data=$2',
-      [u.id, data]
-    )).rows;
-
-    const bloqueados = new Set();
-    for (const b of bloqRows) {
-      if (b.horario === 'todos') {
-        // Dia inteiro bloqueado — retorna tudo indisponível
-        return res.json({ horarios: todos.map(h => ({ horario: h, disponivel: false, motivo: 'bloqueado' })) });
-      }
-      bloqueados.add(b.horario);
+    if(funcionario_id){
+      const professional=(await pool.query('SELECT id FROM funcionarios WHERE id=$1 AND negocio_id=$2 AND ativo=true',[funcionario_id,u.id])).rows[0];
+      if(!professional)return res.status(400).json({erro:'Profissional indisponível.'});
     }
-
-    // Se for hoje, filtra horários que já passaram (com 30 min de antecedência)
-    const isHoje = data === hoje;
-    const limiteMin = isHoje ? agoraBR.getUTCHours() * 60 + agoraBR.getUTCMinutes() + 30 : 0;
-    const durNova = parseInt(dur) || 0; // duração do serviço sendo agendado (opcional)
-
-    const result = todos.map(h => {
-      const m = minutos(h);
-      const jaPassou  = isHoje && m < limiteMin;
-      const bloqueado = bloqueados.has(h);
-      const ocupado   = !bloqueado && !jaPassou && temConflito({
-        ini: m, dur: durNova,
-        funcionarioId: funcionario_id || null,
-        ocupacoes, numProfs,
-      });
-
-      // Intervalo de respiro entre atendimentos (configurável pelo dono)
-      let conflitoIntervalo = false;
-      if (intervalo > 0 && !bloqueado && !jaPassou && !ocupado) {
-        conflitoIntervalo = ocupacoes.some(o => {
-          const d = Math.abs(m - o.ini);
-          return d > 0 && d < intervalo;
-        });
-      }
-
-      return {
-        horario:    h,
-        disponivel: !bloqueado && !jaPassou && !ocupado && !conflitoIntervalo,
-        motivo:     bloqueado          ? 'ocupado'
-                  : ocupado            ? 'ocupado'
-                  : jaPassou           ? 'passado'
-                  : conflitoIntervalo  ? 'intervalo'
-                  : null,
-      };
+    const blocked=blockedRows.rows.map(r=>r.horario);
+    const result=grid(config).map(h=>{
+      const error=slotRule(config,data,h,blocked,durNova,{publicBooking:true});
+      const conflict=temConflito({ini:minutos(h),dur:durNova,funcionarioId:funcionario_id||null,ocupacoes,numProfs,intervalo:config.intervalo});
+      return {horario:h,disponivel:!error&&!conflict,motivo:error?(error.includes('passou')?'passado':'bloqueado'):conflict?'ocupado':null};
     });
-
     res.json({ horarios: result });
   } catch(e) { res.status(500).json({ erro: e.message }); }
 });
@@ -138,7 +85,7 @@ router.post('/:slug/agendar', async (req, res) => {
 
     await withBookingLock(u.id, async client => {
       const {service, professional} = await checkBooking(client,{negocioId:u.id,data,horario,funcionarioId:funcionario_id,servicoId:servico_id,config:u.config,publicBooking:true,requireProfessional:true});
-      if (service) { servico = service.nome; preco_servico = service.preco; }
+      if (service) { servico = service.nome; preco_servico = service.preco; } else { servico='';preco_servico=null; }
       if (professional) funcionario_nome = professional.nome;
       await client.query(
       `INSERT INTO agendamentos (id,negocio_id,negocio_slug,nome,email,telefone,servico,servico_id,preco_servico,obs,data,horario,status,token_cancel,token_avalia,token_confirm,funcionario_id,forma_pagamento,criado_em,atualizado_em)
@@ -231,15 +178,15 @@ async function enviarConfirmacaoCompleta({ nomeCliente, emailCliente, nomeNegoci
     fromName: nomeNegocio,
     gmailUser: emailNegocio, gmailPass: senhaEmailNegocio,
     to: emailCliente,
-    subject: `Agendamento confirmado — ${nomeNegocio} • ${dataFmt} as ${horario}`,
+    subject: `Solicitação de agendamento — ${nomeNegocio} • ${dataFmt} as ${horario}`,
     html: `
 <div style="font-family:Arial;max-width:560px;margin:0 auto;background:#f8faff;padding:0;border-radius:16px;overflow:hidden">
   <div style="background:${cor};padding:32px;text-align:center;color:white">
-    <h1 style="margin:0;font-size:24px;font-weight:800">Agendamento Confirmado</h1>
+    <h1 style="margin:0;font-size:24px;font-weight:800">Solicitação recebida</h1>
     <p style="margin:8px 0 0;opacity:0.9;font-size:15px">${nomeNegocio}</p>
   </div>
   <div style="padding:28px">
-    <p style="font-size:16px;color:#334155;margin:0 0 20px">Ola, <strong>${nomeCliente}</strong>. Seu agendamento foi realizado com sucesso.</p>
+    <p style="font-size:16px;color:#334155;margin:0 0 20px">Ola, <strong>${nomeCliente}</strong>. Sua solicitação foi recebida e aguarda confirmação do estabelecimento.</p>
     <div style="background:#f0fdf4;border:2px solid #bbf7d0;border-radius:12px;padding:20px;margin-bottom:20px">
       <table style="width:100%;border-collapse:collapse">
         <tr><td style="padding:8px 0;color:#64748b;font-size:14px;font-weight:600;width:40%">Data</td><td style="padding:8px 0;font-size:14px;font-weight:700;color:#0f172a">${dataFmt}</td></tr>
