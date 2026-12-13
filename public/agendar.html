@@ -710,9 +710,9 @@ document.getElementById('h-sub').textContent = NICHO_NOMES[nicho] || 'Agendament
    left.append(name,detail);opt.append(left,price);opt.addEventListener('click',()=>selSrv(s.id,s.nome,s.preco,s.duracao||60,opt));lista.append(opt);
  }
  } else { document.getElementById('srv-sem').style.display='block'; }
+ if(repeatToken){try{const rr=await fetch('/experiencia/'+encodeURIComponent(repeatToken),{cache:'no-store'});if(rr.ok){const previous=await rr.json();if(previous.negocio_slug===slug){Array.from(document.querySelectorAll('.srv-opt')).find(b=>b.dataset.serviceId===previous.servico_id)?.click();Array.from(document.querySelectorAll('.prof-item')).find(b=>b.dataset.id===previous.funcionario_id)?.click();document.getElementById('booking-subtitle').textContent='Novo atendimento: confira seus dados. O serviço anterior será sugerido.'}}}catch{}}
  document.getElementById('btn-prox').disabled=false;
  document.getElementById('btn-prox').textContent='Continuar';
- if(repeatToken){try{const rr=await fetch('/experiencia/'+encodeURIComponent(repeatToken),{cache:'no-store'});if(rr.ok){const previous=await rr.json();if(previous.negocio_slug===slug){Array.from(document.querySelectorAll('.srv-opt')).find(b=>b.dataset.serviceId===previous.servico_id)?.click();Array.from(document.querySelectorAll('.prof-item')).find(b=>b.dataset.id===previous.funcionario_id)?.click();document.getElementById('booking-subtitle').textContent='Novo atendimento: confira seus dados. O serviço anterior será sugerido.'}}}catch{}}
  }catch(e){document.getElementById('booking-subtitle').textContent='Não foi possível carregar a agenda. Atualize a página para tentar novamente.';}
 }
 
