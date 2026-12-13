@@ -447,7 +447,7 @@
  </div>
  <div class="suc-titulo">Agendamento realizado.</div>
  <div class="suc-txt">Recebemos sua solicitação. O estabelecimento entrará em contato para confirmar.</div><div class="success-details" id="success-details"></div>
- <button class="suc-btn" onclick="novo()">Novo agendamento</button>
+ <a class="suc-btn" id="tracking-link" hidden style="text-decoration:none;margin-bottom:10px" rel="noreferrer">Acompanhar reserva e ativar lembrete</a><button class="suc-btn" onclick="novo()">Novo agendamento</button>
  </div>
  </div>
 
@@ -966,11 +966,13 @@ async function confirmar(){
  if(r.status===409){toast(d.erro||'Horário indisponível. Escolha outro.','err');btn.disabled=false;ir(3);selData(E.data);return;}
  if(!r.ok)throw new Error(d.erro||'Erro');
  const detail=document.getElementById('success-details');detail.textContent=[E.data.split('-').reverse().join('/')+' às '+E.horario,E.srvNome,E.funcNome].filter(Boolean).join(' · ');
+ const track=document.getElementById('tracking-link');if(typeof d.acompanhamento==='string'&&/^\/acompanhar#[a-f0-9]{32}$/i.test(d.acompanhamento)){track.href=d.acompanhamento;track.hidden=false;track.style.display='block';}else{track.hidden=true;track.style.display='none';}
  ir(5);
  }catch(e){BookingSecurity.reset();toast(e.message,'err');btn.disabled=false;btn.textContent='Confirmar agendamento';btn.style.background='var(--cor)';}
 }
 
 function novo(){
+ document.getElementById('tracking-link').hidden=true;document.getElementById('tracking-link').style.display='none';
  BookingSecurity.reset();
  E.data=null;E.horario=null;E.mes=new Date().getMonth();E.ano=new Date().getFullYear();
  E.srvId=null;E.srvNome='';E.srvPreco=null;E.srvDur=null;

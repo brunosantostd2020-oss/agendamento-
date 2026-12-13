@@ -99,6 +99,8 @@ app.use('/negocio',       require('./routes/negocio'));
 app.use('/servicos',      require('./routes/servicos'));
 app.use('/p',             require('./routes/publico'));
 app.use('/extras',        require('./routes/extras'));
+app.use('/experiencia',require('./routes/experiencia'));
+app.get('/acompanhar',(_,res)=>res.sendFile(path.join(__dirname,'public','acompanhar.html')));
 app.use('/admin',         require('./routes/admin'));
 app.use('/pagamento',     require('./routes/pagamento'));
 app.use('/funcionarios',  require('./routes/funcionarios'));
@@ -189,10 +191,13 @@ async function runInits() {
   await safe(initPagamentoLocal, 'initPagamentoLocal');
   const { initDemo } = require('./middleware/demo');
   await safe(initDemo,         'initDemo');
+  await safe(require('./middleware/clientExperience').initialize,'initClientExperience');
   console.log('✅ Todas as migrations concluídas');
 }
 
 runInits().catch(e => console.error('Erro nas migrations:', e.message));
+let clientReminderRunning=false;
+setInterval(async()=>{if(clientReminderRunning)return;clientReminderRunning=true;try{await require('./middleware/clientExperience').run()}catch(e){console.error('Lembretes cliente:',e.message)}finally{clientReminderRunning=false}},30000);
 
 // ── Erros não tratados: loga sem derrubar o servidor ────────────────────────
 process.on('unhandledRejection', (reason) => {

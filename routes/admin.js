@@ -199,4 +199,5 @@ router.delete('/feedbacks/:id', requireMaster, async (req, res) => {
   } catch(e) { res.status(500).json({ erro: e.message }); }
 });
 
+router.get('/avaliacoes-plataforma',requireMaster,async(req,res)=>{try{await require('../middleware/clientExperience').initialize();const [summary,notes]=await Promise.all([pool.query('SELECT COUNT(*)::int AS total, ROUND(AVG(nota)::numeric,2) AS media, COUNT(*) FILTER(WHERE nota>=4)::int AS positivas FROM plataforma_avaliacoes'),pool.query("SELECT nota,comentario,criado_em FROM plataforma_avaliacoes WHERE comentario<>'' ORDER BY criado_em DESC LIMIT 50")]);res.json({stats:summary.rows[0],comentarios:notes.rows})}catch{res.status(500).json({erro:'Não foi possível carregar avaliações.'})}});
 module.exports = router;

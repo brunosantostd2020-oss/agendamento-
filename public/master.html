@@ -364,6 +364,7 @@ body{font-family:'Inter',-apple-system,sans-serif;background:var(--bg);
       <div class="stat"><div class="stat-l">Agendamentos</div><div class="stat-v p" id="s-ag">—</div></div>
     </div>
 
+    <div class="fb-sec" style="padding:16px;margin-bottom:16px"><div class="fb-title">Avaliações da experiência AgendaOK</div><p style="font-size:13px;margin:8px 0">Notas sobre a facilidade de agendar, separadas das avaliações dos estabelecimentos.</p><div id="platform-rating-summary" role="status">Carregando…</div><div id="platform-rating-comments"></div></div>
     <!-- ── FEEDBACKS DOS USUÁRIOS ── -->
     <div class="fb-sec">
       <div class="fb-head" onclick="toggleFeedbacks()">
@@ -516,7 +517,7 @@ async function verificarSessao() {
 }
 
 async function iniciarApp() {
-  await Promise.all([carregarStats(), carregarClientes(), carregarFeedbacks()]);
+  await Promise.all([carregarStats(), carregarClientes(), carregarFeedbacks(),carregarAvaliacoesPlataforma()]);
 }
 
 // ── Feedbacks ──
@@ -527,6 +528,7 @@ function escHtml(s) {
   return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 }
 
+async function carregarAvaliacoesPlataforma(){const el=document.getElementById('platform-rating-summary'),list=document.getElementById('platform-rating-comments');try{const r=await fetch('/admin/avaliacoes-plataforma',{credentials:'include'});if(!r.ok)throw Error();const d=await r.json(),a=d.stats;el.textContent=a.total?('Nota média: '+Number(a.media).toFixed(2)+' / 5 · '+a.total+' avaliações · '+Math.round(a.positivas/a.total*100)+'% positivas'):'Nenhuma avaliação ainda.';list.replaceChildren();for(const c of d.comentarios){const p=document.createElement('p');p.style.cssText='padding:10px 0;border-top:1px solid #64748b40;font-size:13px;overflow-wrap:anywhere';p.textContent=c.nota+'/5 — '+c.comentario;list.append(p)}}catch{el.textContent='Avaliações indisponíveis.'}}
 async function carregarFeedbacks() {
   try {
     const r = await fetch('/admin/feedbacks', {credentials:'include'});
