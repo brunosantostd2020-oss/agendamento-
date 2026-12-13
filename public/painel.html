@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pt-BR" data-theme="dark">
+<html lang="pt-BR" data-theme="light">
 <head>
   <meta charset="UTF-8"/>
 <link rel="icon" type="image/svg+xml" href="/favicon.svg"/>
@@ -716,6 +716,8 @@
       .fat-valor{font-size:20px}
     }
   </style>
+<link rel="stylesheet" href="/gestao-light.css"/>
+<script src="/privacidade-valores.js" defer></script>
 </head>
 <body>
 <div class="app">
@@ -762,6 +764,7 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" stroke-linecap="round"/></svg>
         Equipe
       </a>
+      <a class="sb-item" href="/gestao"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M7 15v2m5-7v7m5-10v10" stroke-linecap="round"/></svg>Central de gestão</a>
       <div class="sb-divider"></div>
       <a class="sb-item" onclick="pg('config',this)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
@@ -830,6 +833,9 @@
 
       <!-- Grupo direito: sino + botões + avatar -->
       <div class="tb-right">
+        <button type="button" class="tb-privacy" id="toggle-valores" aria-label="Ocultar valores" aria-pressed="false" title="Ocultar valores">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="eye-slash" d="M3 3l18 18"/></svg><span>Ocultar valores</span>
+        </button>
         <!-- SINO -->
         <div class="bell-wrap">
           <div class="tb-bell" onclick="toggleNotif(event)">
@@ -2081,6 +2087,9 @@ async function carregarDash() {
     if (s.hoje > 0) { hojeBadge.style.display = 'block'; hojeBadge.textContent = s.hoje; }
 
     // Faturamento — comparação real com o mês anterior (antes era um exemplo fixo de +18%/78%)
+    document.getElementById('fat-valor').textContent = 'R$ 0,00';
+    document.getElementById('fat-badge').textContent = '—';
+    document.getElementById('fat-bar').style.width = '0%';
     if (s.faturamento != null && s.faturamento > 0) {
       const fmt = 'R$ ' + parseFloat(s.faturamento).toLocaleString('pt-BR', {minimumFractionDigits:2, maximumFractionDigits:2});
       document.getElementById('fat-valor').textContent = fmt;
@@ -2106,7 +2115,7 @@ async function carregarDash() {
     renderChart(dh.agendamentos || []);
     renderHeatmap(dh.agendamentos || []);
     // Mostrar onboarding apenas na primeira abertura (conta nova sem nenhum agendamento)
-    const totalAgs = parseInt(dh.stats?.total || 0);
+    const totalAgs = parseInt(s.total || 0);
     if (totalAgs === 0) obMostrar();
     // Passar faturamento real para a barra de meta
     const _fatReal = parseFloat(

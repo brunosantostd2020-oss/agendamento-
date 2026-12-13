@@ -1,0 +1,21 @@
+:root[data-theme="light"]{color-scheme:light;--bg:#f4f7f8;--sidebar:#fff;--card:#fff;--card2:#f5faf8;--borda:#dce5e5;--txt:#172c35;--muted:#506574;--muted2:#71808d;--verde:#087e59;--verde-dim:rgba(8,126,89,.10);--azul:#2563c9;--laranja:#b45309;--roxo:#7c3aed;--vermelho:#b91c1c;--amarelo:#a16207;--r:14px}
+:root[data-theme="light"] .sidebar{box-shadow:2px 0 14px #173c3410}
+:root[data-theme="light"] .sb-item.ativo{background:#e6f6ef;color:#066b49;font-weight:750}
+:root[data-theme="light"] .stat-num.branco{color:var(--txt)}
+:root[data-theme="light"] .stat-card,:root[data-theme="light"] .ag-card,:root[data-theme="light"] .chart-card,:root[data-theme="light"] .qr-card,:root[data-theme="light"] .srv-chart-card{box-shadow:0 4px 18px #15352e08}
+:root[data-theme="light"] .fat-card{background:linear-gradient(125deg,#075e48,#0d9488);border-color:#08785b;color:#fff}
+:root[data-theme="light"] .fat-card .fat-valor{color:#fff}
+:root[data-theme="light"] .fat-card .fat-lbl,:root[data-theme="light"] .fat-card .fat-sub{color:#e1fff3}
+:root[data-theme="light"] .fat-card .fat-badge{background:#ffffffdd;color:#075e48!important}
+:root[data-theme="light"] .tb-novo,:root[data-theme="light"] .m-btn-g,:root[data-theme="light"] .qr-btn-copy{color:white}
+.tb-privacy{height:36px;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:0 10px;border:1px solid var(--borda);border-radius:9px;background:var(--card);color:var(--txt);cursor:pointer;font:600 12px Inter,Arial,sans-serif;white-space:nowrap;flex-shrink:0}
+.tb-privacy svg{width:18px;height:18px}.eye-slash{display:none}
+.tb-privacy[aria-pressed=true] .eye-slash{display:block}
+.tb-privacy:focus-visible{outline:2px solid #087e59;outline-offset:2px}
+.money-private{display:inline;position:relative}
+html[data-hide-values="true"] .money-private{color:transparent!important;text-shadow:none!important;user-select:none}
+html[data-hide-values="true"] .money-private::after{content:"••••";position:absolute;left:0;top:0;color:var(--txt,#172c35);font-weight:700;letter-spacing:2px;pointer-events:none}
+html[data-hide-values="true"] .fat-card .money-private::after{color:white}
+html[data-hide-values="true"] #fat-badge,html[data-hide-values="true"] #meta-pct,html[data-hide-values="true"] #fat-bar,html[data-hide-values="true"] #meta-bar{visibility:hidden}
+@media(max-width:1050px){.tb-privacy span{display:none}.tb-privacy{width:36px;padding:0}}
+@media(max-width:500px){.tb-right{gap:5px}.tb-privacy{width:34px}.tb-search{min-width:0}.tb-search input{min-width:0}}

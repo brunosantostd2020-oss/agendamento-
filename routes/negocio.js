@@ -12,7 +12,8 @@ const { v4: uuidv4 } = require('uuid');
 const { pool } = require('../middleware/database');
 const { requireAuth } = require('../middleware/auth');
 const nodemailer = require('nodemailer');
-const { minutos, buscarOcupacoes, contarProfissionais, temConflito } = require('../middleware/agenda');
+const { withBookingLock, checkBooking, BookingError } = require('../middleware/agenda');
+const { validDate, normalizeTime, previousMonth } = require('../middleware/agendaRules');
 
 // GET /negocio/painel
 router.get('/painel', requireAuth, async (req, res) => {
@@ -37,9 +38,7 @@ router.get('/painel', requireAuth, async (req, res) => {
     const faturamento = parseFloat(fatR.rows[0].total) || null;
 
     // Faturamento do mês anterior, para comparação real no dashboard
-    const dataMesAnt = new Date(hoje + 'T12:00:00');
-    dataMesAnt.setMonth(dataMesAnt.getMonth() - 1);
-    const mesAnterior = dataMesAnt.toISOString().slice(0, 7);
+    const mesAnterior = previousMonth(hoje);
     const fatAntR = await pool.query(
       `SELECT COALESCE(SUM(preco_servico),0) as total FROM agendamentos WHERE negocio_id=$1 AND status='concluido' AND data LIKE $2 AND preco_servico IS NOT NULL`,
       [u.id, mesAnterior + '%']
@@ -144,31 +143,13 @@ router.get('/clientes', requireAuth, async (req, res) => {
 
 // POST /negocio/agendamentos/manual — agendamento manual pelo dono (sem exigir telefone)
 router.post('/agendamentos/manual', requireAuth, async (req, res) => {
-  const { nome, telefone, data, horario, servico, servico_id, preco_servico, obs, funcionario_id } = req.body;
-  if (!nome || !data || !horario)
+  let { nome, telefone, data, horario, servico, servico_id, preco_servico, obs, funcionario_id } = req.body || {};
+  if (typeof nome !== 'string' || !nome.trim() || !validDate(data) || !(horario = normalizeTime(horario)))
     return res.status(400).json({ erro: 'Nome, data e horário são obrigatórios.' });
   try {
     const uid = req.session.userId;
     const u   = (await pool.query('SELECT * FROM usuarios WHERE id=$1', [uid])).rows[0];
     if (!u) return res.status(404).json({ erro: 'Usuário não encontrado.' });
-
-    // Duração do serviço (se vinculado), para o cálculo de conflito de horário
-    let dur = 0;
-    if (servico_id) {
-      const s = (await pool.query('SELECT duracao FROM servicos WHERE id=$1 AND negocio_id=$2', [servico_id, uid])).rows[0];
-      if (s) dur = parseInt(s.duracao) || 0;
-    }
-
-    const [ocupacoes, numProfs] = await Promise.all([
-      buscarOcupacoes(uid, data),
-      contarProfissionais(uid),
-    ]);
-    if (numProfs > 0 && !funcionario_id) {
-      return res.status(400).json({ erro: 'Selecione o profissional para este agendamento.' });
-    }
-    if (temConflito({ ini: minutos(horario), dur, funcionarioId: funcionario_id || null, ocupacoes, numProfs })) {
-      return res.status(409).json({ erro: 'Esse horário já está ocupado. Escolha outro.' });
-    }
 
     const { v4: uuidv4 } = require('uuid');
     const agId   = uuidv4();
@@ -177,7 +158,9 @@ router.post('/agendamentos/manual', requireAuth, async (req, res) => {
     const tokenCF= uuidv4().replace(/-/g,'');
     const agora  = new Date().toLocaleString('pt-BR');
 
-    await pool.query(
+    await withBookingLock(uid, async client => {
+      await checkBooking(client,{negocioId:uid,data,horario,funcionarioId:funcionario_id,servicoId:servico_id,requireProfessional:true});
+      await client.query(
       `INSERT INTO agendamentos
         (id,negocio_id,negocio_slug,nome,email,telefone,servico,servico_id,preco_servico,obs,
          data,horario,status,token_cancel,token_avalia,token_confirm,funcionario_id,criado_em,atualizado_em)
@@ -185,12 +168,14 @@ router.post('/agendamentos/manual', requireAuth, async (req, res) => {
       [agId, uid, u.slug, nome.trim(), '', telefone||'',
        servico||'', servico_id||null, preco_servico ? parseFloat(preco_servico) : null,
        obs||'', data, horario, tokenC, tokenA, tokenCF, funcionario_id||null, agora]
-    );
+      );
+    });
 
     res.json({ sucesso: true, id: agId });
   } catch(e) {
+    if(e.status) return res.status(e.status).json({erro:e.message});
     console.error('Erro agendamento manual:', e.message);
-    res.status(500).json({ erro: e.message });
+    res.status(500).json({ erro: 'Erro interno.' });
   }
 });
 
@@ -223,18 +208,19 @@ router.patch('/agendamentos/:id/status', requireAuth, async (req, res) => {
 
 // PATCH /negocio/agendamentos/:id/reagendar — dono move data/horário
 router.patch('/agendamentos/:id/reagendar', requireAuth, async (req, res) => {
-  const { data, horario } = req.body;
-  if (!data || !horario) return res.status(400).json({ erro: 'Data e horário obrigatórios.' });
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) return res.status(400).json({ erro: 'Data inválida.' });
+  const data = req.body?.data;
+  const horario = normalizeTime(req.body?.horario);
+  if (!validDate(data) || !horario) return res.status(400).json({erro:'Data ou horário inválido.'});
+  const uid = req.session.userId;
   try {
-    const agora = new Date().toLocaleString('pt-BR');
-    const r = await pool.query(
-      'UPDATE agendamentos SET data=$1, horario=$2, atualizado_em=$3 WHERE id=$4 AND negocio_id=$5',
-      [data, horario.trim(), agora, req.params.id, req.session.userId]
-    );
-    if (r.rowCount === 0) return res.status(404).json({ erro: 'Agendamento não encontrado.' });
-    res.json({ sucesso: true });
-  } catch(e) { res.status(500).json({ erro: e.message }); }
+    await withBookingLock(uid, async client => {
+      const ag = (await client.query('SELECT * FROM agendamentos WHERE id=$1 AND negocio_id=$2 FOR UPDATE',[req.params.id,uid])).rows[0];
+      if (!ag) throw new BookingError('Agendamento não encontrado.',404);
+      await checkBooking(client,{negocioId:uid,data,horario,funcionarioId:ag.funcionario_id,servicoId:ag.servico_id,ignoreId:ag.id});
+      await client.query('UPDATE agendamentos SET data=$1, horario=$2, atualizado_em=$3 WHERE id=$4 AND negocio_id=$5',[data,horario,new Date().toLocaleString('pt-BR'),ag.id,uid]);
+    });
+    res.json({sucesso:true});
+  } catch(e) { res.status(e.status||500).json({erro:e.status?e.message:'Erro interno.'}); }
 });
 
 // DELETE /negocio/agendamentos/:id

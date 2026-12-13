@@ -5,6 +5,8 @@ const { pool } = require('../middleware/database');
 const { requireAuth } = require('../middleware/auth');
 const { enviarEmail } = require('../middleware/mailer');
 const { enviarPushUsuario } = require('../middleware/push');
+const { withBookingLock, checkBooking, BookingError } = require('../middleware/agenda');
+const { validDate, normalizeTime } = require('../middleware/agendaRules');
 
 // ── CONFIRMAÇÃO PELO DONO ─────────────────────────────────────
 
@@ -406,31 +408,23 @@ router.get('/reagendar/:token', async (req, res) => {
 
 // POST /extras/reagendar/:token — confirmar novo horário
 router.post('/reagendar/:token', async (req, res) => {
-  const { nova_data, novo_horario } = req.body;
-  if (!nova_data || !novo_horario) return res.status(400).json({ erro: 'Data e horário obrigatórios.' });
+  const nova_data = req.body?.nova_data;
+  const novo_horario = normalizeTime(req.body?.novo_horario);
+  if (!validDate(nova_data) || !novo_horario) return res.status(400).json({ erro: 'Data e horário obrigatórios.' });
   try {
     const r = await pool.query(
       'SELECT * FROM agendamentos WHERE token_cancel = $1', [req.params.token]
     );
     if (!r.rows.length) return res.status(404).json({ erro: 'Link inválido.' });
-    const ag = r.rows[0];
-    if (ag.status === 'cancelado') return res.status(400).json({ erro: 'Agendamento cancelado.' });
-
-    // Verificar se horário está disponível
-    const ocupado = await pool.query(
-      `SELECT id FROM agendamentos
-       WHERE negocio_id=$1 AND data=$2 AND horario=$3
-         AND status IN ('pendente','confirmado','reagendado')
-         AND id != $4`,
-      [ag.negocio_id, nova_data, novo_horario, ag.id]
-    );
-    if (ocupado.rows.length) return res.status(409).json({ erro: 'Este horário já está ocupado. Escolha outro.' });
-
-    const agora = new Date().toLocaleString('pt-BR');
-    await pool.query(
-      `UPDATE agendamentos SET data=$1, horario=$2, status='reagendado', atualizado_em=$3 WHERE id=$4`,
-      [nova_data, novo_horario, agora, ag.id]
-    );
+    const ag = await withBookingLock(r.rows[0].negocio_id, async client => {
+      const current = (await client.query('SELECT * FROM agendamentos WHERE token_cancel=$1 FOR UPDATE',[req.params.token])).rows[0];
+      if (!current || !['pendente','confirmado','reagendado'].includes(current.status)) throw new BookingError('Agendamento indisponível para alteração.',400);
+      const u = (await client.query('SELECT config FROM usuarios WHERE id=$1 AND ativo=true',[current.negocio_id])).rows[0];
+      if (!u) throw new BookingError('Negócio indisponível.',404);
+      await checkBooking(client,{negocioId:current.negocio_id,data:nova_data,horario:novo_horario,funcionarioId:current.funcionario_id,servicoId:current.servico_id,ignoreId:current.id,config:u.config,publicBooking:true});
+      await client.query("UPDATE agendamentos SET data=$1, horario=$2, status='reagendado', atualizado_em=$3 WHERE id=$4",[nova_data,novo_horario,new Date().toLocaleString('pt-BR'),current.id]);
+      return current;
+    });
 
     // Notificação no sino do dono
     const tituloReag   = `🔄 Reagendamento: ${ag.nome}`;
@@ -449,7 +443,7 @@ router.post('/reagendar/:token', async (req, res) => {
     }).catch(() => {});
 
     res.json({ sucesso: true });
-  } catch(e) { res.status(500).json({ erro: e.message }); }
+  } catch(e) { res.status(e.status||500).json({erro:e.status?e.message:'Erro interno.'}); }
 });
 
 module.exports = router;

@@ -7,6 +7,12 @@ const { pool } = require('../middleware/database');
 const { enviarBoasVindas, enviarInstrucoesPagamento } = require('../middleware/email');
 const { enviarEmail } = require('../middleware/mailer');
 const { rateLimit } = require('../middleware/rateLimit');
+const { validPassword, normalizeEmail } = require('../middleware/inputSecurity');
+
+const HASH_COST = 12;
+const renewSession = req => new Promise((resolve, reject) =>
+  req.session.regenerate(err => err ? reject(err) : resolve())
+);
 
 // Cache em memória para /auth/me — evita query no banco a cada request
 const _meCache = new Map();
@@ -32,16 +38,17 @@ function clearMeCache(userId) {
 
 // POST /auth/cadastro
 router.post('/cadastro', rateLimit({ windowMs: 10 * 60_000, max: 6, msg: 'Muitos cadastros seguidos. Aguarde alguns minutos.' }), async (req, res) => {
-  const { nome, email, senha, nome_negocio, nicho, plano } = req.body;
+  const { nome, senha, nome_negocio, nicho, plano } = req.body || {};
+  const email = normalizeEmail(req.body?.email);
 
-  if (!nome || !email || !senha || !nome_negocio || !nicho || !plano)
+  if (![nome, nome_negocio, nicho, plano].every(v => typeof v === 'string' && v.trim()) || !email || !senha)
     return res.status(400).json({ erro: 'Preencha todos os campos obrigatórios.' });
 
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
     return res.status(400).json({ erro: 'E-mail inválido.' });
 
-  if (senha.length < 6)
-    return res.status(400).json({ erro: 'A senha deve ter pelo menos 6 caracteres.' });
+  if (!validPassword(senha))
+    return res.status(400).json({ erro: 'A senha deve ter pelo menos 6 caracteres e até 72 bytes.' });
 
   try {
     // Verifica se e-mail já existe
@@ -60,7 +67,7 @@ router.post('/cadastro', rateLimit({ windowMs: 10 * 60_000, max: 6, msg: 'Muitos
       slug = slugBase + '-' + i; i++;
     }
 
-    const hash  = await bcrypt.hash(senha, 6); // custo 6 = rápido e seguro para SaaS
+    const hash  = await bcrypt.hash(senha, HASH_COST);
     const agora = new Date().toLocaleString('pt-BR');
     const id    = uuidv4();
     const config = {
@@ -80,6 +87,7 @@ router.post('/cadastro', rateLimit({ windowMs: 10 * 60_000, max: 6, msg: 'Muitos
       [id, nome.trim(), email.toLowerCase().trim(), hash, nome_negocio.trim(), nicho, plano, slug, agora, JSON.stringify(config), trialStr]
     );
 
+    await renewSession(req);
     req.session.userId    = id;
     req.session.userName  = nome.trim();
     req.session.userSlug  = slug;
@@ -88,7 +96,7 @@ router.post('/cadastro', rateLimit({ windowMs: 10 * 60_000, max: 6, msg: 'Muitos
 
     // E-mails em background
     Promise.all([
-      enviarBoasVindas({ nome: nome.trim(), email: email.toLowerCase(), senha, nomeNegocio: nome_negocio.trim(), nicho, plano, slug }),
+      enviarBoasVindas({ nome: nome.trim(), email: email.toLowerCase(), nomeNegocio: nome_negocio.trim(), nicho, plano, slug }),
       enviarInstrucoesPagamento({ nome: nome.trim(), email: email.toLowerCase(), plano, nomeNegocio: nome_negocio.trim() }),
     ]).catch(e => console.error('Erro emails:', e.message));
 
@@ -101,16 +109,22 @@ router.post('/cadastro', rateLimit({ windowMs: 10 * 60_000, max: 6, msg: 'Muitos
 
 // POST /auth/login
 router.post('/login', rateLimit({ windowMs: 60_000, max: 8, msg: 'Muitas tentativas de login. Aguarde 1 minuto.' }), async (req, res) => {
-  const { email, senha } = req.body;
-  if (!email || !senha) return res.status(400).json({ erro: 'E-mail e senha obrigatórios.' });
+  const email = normalizeEmail(req.body?.email);
+  const senha = req.body?.senha;
+  if (!email || typeof senha !== 'string' || !senha) return res.status(400).json({ erro: 'E-mail e senha obrigatórios.' });
 
   // Admin master — só funciona se as credenciais estiverem configuradas no servidor
   if (process.env.ADMIN_EMAIL && process.env.ADMIN_PASSWORD &&
       email === process.env.ADMIN_EMAIL &&
       senha === process.env.ADMIN_PASSWORD) {
-    req.session.userId  = 'admin';
-    req.session.isAdmin = true;
-    return res.json({ sucesso: true, isAdmin: true });
+    try {
+      await renewSession(req);
+      req.session.userId = 'admin';
+      req.session.isAdmin = true;
+      return res.json({ sucesso: true, isAdmin: true });
+    } catch (e) {
+      return res.status(500).json({ erro: 'Erro interno. Tente novamente.' });
+    }
   }
 
   try {
@@ -122,6 +136,12 @@ router.post('/login', rateLimit({ windowMs: 60_000, max: 8, msg: 'Muitas tentati
     const ok = await bcrypt.compare(senha, u.senha);
     if (!ok) return res.status(401).json({ erro: 'E-mail ou senha incorretos.' });
 
+    // Atualiza hashes antigos apenas após autenticação válida.
+    if (Buffer.byteLength(senha, 'utf8') <= 72 && bcrypt.getRounds(u.senha) < HASH_COST) {
+      const hash = await bcrypt.hash(senha, HASH_COST);
+      await pool.query('UPDATE usuarios SET senha=$1 WHERE id=$2 AND senha=$3', [hash, u.id, u.senha]);
+    }
+    await renewSession(req);
     req.session.userId    = u.id;
     req.session.userName  = u.nome;
     req.session.userSlug  = u.slug;
@@ -138,8 +158,11 @@ router.post('/login', rateLimit({ windowMs: 60_000, max: 8, msg: 'Muitas tentati
 // POST /auth/logout
 router.post('/logout', (req, res) => {
   if (req.session.userId) clearMeCache(req.session.userId);
-  req.session.destroy();
-  res.json({ sucesso: true });
+  req.session.destroy(err => {
+    if (err) return res.status(500).json({ erro: 'Não foi possível encerrar a sessão.' });
+    res.clearCookie('connect.sid', { path: '/' });
+    res.json({ sucesso: true });
+  });
 });
 
 // GET /auth/me
@@ -190,7 +213,7 @@ router.get('/me', async (req, res) => {
 
 // GET /auth/email-existe?email= — validação antecipada no cadastro (passo 1)
 router.get('/email-existe', rateLimit({ windowMs: 60_000, max: 20 }), async (req, res) => {
-  const email = (req.query.email || '').toLowerCase().trim();
+  const email = normalizeEmail(req.query.email);
   if (!email) return res.json({ existe: false });
   try {
     const r = await pool.query('SELECT 1 FROM usuarios WHERE email=$1', [email]);
@@ -200,7 +223,7 @@ router.get('/email-existe', rateLimit({ windowMs: 60_000, max: 20 }), async (req
 
 // POST /auth/recuperar — envia link de redefinição de senha
 router.post('/recuperar', rateLimit({ windowMs: 10 * 60_000, max: 4, msg: 'Muitas solicitações. Aguarde alguns minutos.' }), async (req, res) => {
-  const email = (req.body.email || '').toLowerCase().trim();
+  const email = normalizeEmail(req.body?.email);
   // Resposta sempre genérica — não revela se o e-mail existe
   const generica = { sucesso: true, msg: 'Se este e-mail estiver cadastrado, você receberá o link em instantes.' };
   if (!email) return res.json(generica);
@@ -239,9 +262,9 @@ router.post('/recuperar', rateLimit({ windowMs: 10 * 60_000, max: 4, msg: 'Muita
 
 // POST /auth/redefinir — troca a senha usando o token do e-mail
 router.post('/redefinir', rateLimit({ windowMs: 60_000, max: 6 }), async (req, res) => {
-  const { token, senha } = req.body;
-  if (!token) return res.status(400).json({ erro: 'Link inválido.' });
-  if (!senha || senha.length < 6) return res.status(400).json({ erro: 'A senha deve ter pelo menos 6 caracteres.' });
+  const { token, senha } = req.body || {};
+  if (typeof token !== 'string' || !/^[a-f0-9]{64}$/i.test(token)) return res.status(400).json({ erro: 'Link inválido.' });
+  if (!validPassword(senha)) return res.status(400).json({ erro: 'A senha deve ter pelo menos 6 caracteres e até 72 bytes.' });
   try {
     // Compara pelo hash — compatível com o novo formato salvo em /recuperar
     const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
@@ -251,8 +274,9 @@ router.post('/redefinir', rateLimit({ windowMs: 60_000, max: 6 }), async (req, r
     if (!u || !u.reset_expira || new Date(u.reset_expira) < new Date()) {
       return res.status(400).json({ erro: 'Link inválido ou expirado. Solicite um novo na tela de login.' });
     }
-    const hash = await bcrypt.hash(senha, 6);
-    await pool.query("UPDATE usuarios SET senha=$1, reset_token='', reset_expira='' WHERE id=$2", [hash, u.id]);
+    const hash = await bcrypt.hash(senha, HASH_COST);
+    const updated = await pool.query("UPDATE usuarios SET senha=$1, reset_token='', reset_expira='' WHERE id=$2 AND reset_token=$3 AND reset_expira=$4", [hash, u.id, tokenHash, u.reset_expira]);
+    if (!updated.rowCount) return res.status(400).json({ erro: 'Link inválido ou expirado. Solicite um novo na tela de login.' });
     clearMeCache(u.id);
     res.json({ sucesso: true });
   } catch(e) { res.status(500).json({ erro: 'Erro interno. Tente novamente.' }); }

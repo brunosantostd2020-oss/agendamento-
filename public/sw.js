@@ -18,7 +18,7 @@ self.addEventListener('push', e => {
   const opts = {
     body: data.body || '',
     icon: data.icon || '/icon-192.png',
-    badge: '/icon-72.png',
+    badge: '/icon-192.png',
     tag: data.tag || 'agendaok-notif',
     renotify: true,
     requireInteraction: data.urgente || false,

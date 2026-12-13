@@ -11,7 +11,32 @@ const app  = express();
 const PORT = process.env.PORT || 3000;
 
 app.set('trust proxy', 1);
-app.use(cors({ origin: true, credentials: true }));
+app.disable('x-powered-by');
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  if (process.env.NODE_ENV === 'production' && req.secure) {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000');
+  }
+  next();
+});
+const allowedOrigins = new Set([
+  'https://agendaok.online',
+  'https://www.agendaok.online',
+  'https://agendamento-production-e1a3.up.railway.app',
+]);
+for (const value of [process.env.BASE_URL, process.env.APP_URL]) {
+  if (!value) continue;
+  try { allowedOrigins.add(new URL(value).origin); } catch {}
+}
+app.use(cors({
+  origin(origin, callback) {
+    callback(null, !origin || allowedOrigins.has(origin) ||
+      (process.env.NODE_ENV !== 'production' && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)));
+  },
+  credentials: true,
+}));
 
 // Webhook MP — raw body ANTES do express.json()
 app.use('/pagamento/webhook', express.raw({ type: '*/*' }));
@@ -51,6 +76,22 @@ app.use(session({
 
 // Health check — responde ANTES de qualquer rota (Railway healthcheck)
 app.get('/health', (_, res) => res.json({ status: 'ok', ts: Date.now() }));
+// Readiness separada: não altera o healthcheck de deploy existente.
+app.get('/ready', async (_, res) => {
+  let timer;
+  try {
+    await Promise.race([
+      pool.query('SELECT 1'),
+      new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('timeout')), 2000); }),
+    ]);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ status: 'ready' });
+  } catch {
+    res.status(503).json({ status: 'not_ready' });
+  } finally {
+    clearTimeout(timer);
+  }
+});
 
 app.use('/auth',          require('./routes/auth'));
 app.use('/negocio',       require('./routes/negocio'));
@@ -60,6 +101,8 @@ app.use('/extras',        require('./routes/extras'));
 app.use('/admin',         require('./routes/admin'));
 app.use('/pagamento',     require('./routes/pagamento'));
 app.use('/funcionarios',  require('./routes/funcionarios'));
+app.use('/gestao-api', require('./routes/gestao'));
+app.get('/gestao', (_, res) => res.sendFile(path.join(__dirname,'public','gestao.html')));
 
 app.get('/cadastro',         (_, res) => res.sendFile(path.join(__dirname, 'public', 'cadastro.html')));
 app.get('/login',            (_, res) => res.sendFile(path.join(__dirname, 'public', 'login.html')));
