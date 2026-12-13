@@ -729,7 +729,7 @@
         <div class="sb-avatar" id="sb-av">?</div>
         <div style="min-width:0">
           <div class="sb-name" id="sb-name">Carregando...</div>
-          <div class="sb-sub" id="sb-sub">BARBEARIA · PREMIUM</div>
+          <div class="sb-sub" id="sb-sub">Carregando plano</div>
         </div>
       </div>
     </div>
@@ -860,7 +860,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
         </button>
         <!-- Verde: ir para agenda -->
-        <button class="tb-novo" onclick="pg('agenda',null)" title="Ver agenda">
+        <button class="tb-novo" onclick="abrirManual()" title="Novo agendamento">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
           <span>Novo agendamento</span>
         </button>
@@ -1075,6 +1075,7 @@
           <button class="ag-filter-btn" onclick="filtrarAg('cancelado',this)">Cancelados</button>
           <button class="ag-filter-btn" onclick="filtrarAg('concluido',this)">Concluídos</button>
         </div>
+        <div class="agenda-toolbar"><label>Buscar cliente ou serviço<input type="search" id="agenda-search" placeholder="Nome, telefone ou serviço" oninput="renderAgendaFiltrada()"></label><label>Data<input type="date" id="agenda-date" onchange="renderAgendaFiltrada()"></label><button type="button" onclick="document.getElementById('agenda-search').value='';document.getElementById('agenda-date').value='';renderAgendaFiltrada()">Limpar filtros</button></div><div id="agenda-count" class="agenda-count" role="status"></div>
         <div id="ag-lista-full" style="background:var(--card);border:1px solid var(--borda);border-radius:var(--r);overflow:hidden"></div>
       </div>
 
@@ -1707,10 +1708,10 @@ async function init() {
     }
 
     // Preenche UI
-    const ini = U.nome_negocio.charAt(0).toUpperCase();
+    const ini = String(U.nome_negocio||'AgendaOK').trim().split(/\s+/).slice(0,2).map(w=>w.charAt(0)).join('').toUpperCase();
     document.getElementById('sb-av').textContent = ini;
     document.getElementById('sb-name').textContent = U.nome_negocio;
-    document.getElementById('sb-sub').textContent = (U.nicho || '').toUpperCase() + ' · PRO';
+    document.getElementById('sb-sub').textContent = (U.nicho || 'Negócio').replace(/_/g,' ') + ' · ' + (U.plano_pago ? 'Plano Pro' : 'Período de teste');
     document.getElementById('tb-user').textContent = U.nome.charAt(0).toUpperCase();
     // Saudação dinâmica por horário (fuso BR)
     const horaBR = new Date(Date.now() - 3*60*60*1000).getUTCHours();
@@ -2350,18 +2351,26 @@ function renderAgRow(a, showActions = false) {
   </div>`;
 }
 
-async function carregarAgFull(status = '') {
-  filtroAg = status;
-  try {
-    const r = await fetch('/negocio/agendamentos' + (status ? '?status='+status : ''), {credentials:'include'});
-    const d = await r.json();
-    const el = document.getElementById('ag-lista-full');
-    if (!d.agendamentos?.length) {
-      el.innerHTML = '<div style="padding:32px;text-align:center;font-size:12px;color:var(--muted)">Nenhum agendamento encontrado</div>';
-      return;
-    }
-    el.innerHTML = d.agendamentos.map(a => renderAgRow(a)).join('');
-  } catch(e) {}
+let agendaRows=[],agendaRequest=0;
+function renderAgendaFiltrada(){
+ const el=document.getElementById('ag-lista-full'),search=(document.getElementById('agenda-search').value||'').trim().toLocaleLowerCase('pt-BR'),date=document.getElementById('agenda-date').value;
+ const rows=agendaRows.filter(a=>(!date||a.data===date)&&(!search||[a.nome,a.telefone,a.servico,a.funcionario_nome].some(v=>String(v||'').toLocaleLowerCase('pt-BR').includes(search))));
+ document.getElementById('agenda-count').textContent=rows.length+' agendamento(s) encontrado(s)';
+ el.replaceChildren();
+ if(!rows.length){const empty=document.createElement('p');empty.className='agenda-empty';empty.textContent='Nenhum agendamento encontrado. Experimente alterar os filtros.';el.append(empty);return}
+ for(const a of rows){
+   const row=document.createElement('div');row.className='agenda-item';
+   const dateBox=document.createElement('div');dateBox.className='agenda-time';dateBox.textContent=(a.data||'').split('-').reverse().slice(0,2).join('/')+' · '+(a.horario||'');
+   const info=document.createElement('div');info.className='agenda-info';const name=document.createElement('strong');name.textContent=a.nome||'Cliente';const desc=document.createElement('small');desc.textContent=[a.servico||a.servico_nome,a.funcionario_nome,a.telefone].filter(Boolean).join(' · ');info.append(name,desc);
+   const badge=document.createElement('span');badge.className='agenda-status';badge.dataset.status=a.status||'';badge.textContent=({pendente:'Pendente',confirmado:'Confirmado',reagendado:'Reagendado',cancelado:'Cancelado',concluido:'Concluído'})[a.status]||'—';
+   const price=document.createElement('span');price.className='agenda-price';price.textContent=a.preco_servico!=null?Number(a.preco_servico).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}):'—';
+   const open=document.createElement('button');open.type='button';open.textContent='Detalhes';open.className='agenda-details';open.onclick=()=>abrirModalAg(a);
+   row.append(dateBox,info,badge,price,open);el.append(row);
+ }
+}
+async function carregarAgFull(status=''){
+ filtroAg=status;const request=++agendaRequest;const el=document.getElementById('ag-lista-full');el.textContent='Carregando agendamentos…';
+ try{const r=await fetch('/negocio/agendamentos'+(status?'?status='+encodeURIComponent(status):''),{credentials:'include'});if(!r.ok)throw Error('Não foi possível carregar os agendamentos.');const d=await r.json();if(request!==agendaRequest)return;agendaRows=d.agendamentos||[];renderAgendaFiltrada()}catch(e){if(request!==agendaRequest)return;agendaRows=[];el.textContent=e.message;document.getElementById('agenda-count').textContent=''}
 }
 
 function filtrarAg(s, el) {
