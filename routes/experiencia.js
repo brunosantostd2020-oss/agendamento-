@@ -23,7 +23,7 @@ router.post('/:token/reagendar',(req,res)=>handle(req,res,async a=>{
  const changed=await withBookingLock(a.negocio_id,async client=>{
  const current=(await client.query('SELECT * FROM agendamentos WHERE id=$1 FOR UPDATE',[a.id])).rows[0];if(!current||!canMove(current.status,current.data,current.horario))throw new BookingError('Esta reserva não pode mais ser alterada.');
  if(current.data===data&&current.horario===horario)return false;
- await checkBooking(client,{negocioId:a.negocio_id,data,horario,funcionarioId:current.funcionario_id,servicoId:current.servico_id,ignoreId:a.id,publicBooking:true,requireProfessional:true});
+ const chosen=await checkBooking(client,{negocioId:a.negocio_id,data,horario,funcionarioId:current.funcionario_id,servicoId:current.servico_id,ignoreId:a.id,publicBooking:true,requireProfessional:true});if((chosen.service&&!chosen.service.ativo)||(chosen.professional&&!chosen.professional.ativo))throw new BookingError('Serviço ou profissional indisponível.');
  await client.query("UPDATE agendamentos SET data=$1,horario=$2,status='reagendado',atualizado_em=$3 WHERE id=$4",[data,horario,new Date().toISOString(),a.id]);
  await client.query('UPDATE cliente_jornada SET checkin_em=NULL,checkin_horario=NULL,validado_em=NULL WHERE agendamento_id=$1',[a.id]);
  await client.query('UPDATE cliente_lembretes SET enviado_para=NULL,confirmado_para=NULL,tentativa_ate=NULL WHERE agendamento_id=$1',[a.id]);

@@ -24,12 +24,12 @@ async function run(){if(!pushAtivo())return;await initialize();const now=Date.no
 async function runWaitlist(){
  if(!pushAtivo())return;await initialize();
  const {withBookingLock,checkBooking}=require('./agenda');
- const rows=(await pool.query(`SELECT w.*,a.negocio_id,a.negocio_slug,a.servico_id,a.funcionario_id,a.status,a.token_avalia FROM cliente_espera w JOIN agendamentos a ON a.id=w.agendamento_id WHERE w.notificado_em IS NULL AND (w.tentativa_ate IS NULL OR w.tentativa_ate<now()) AND w.data >= $1 ORDER BY w.criado_em LIMIT 40`,[new Date(Date.now()-10800000).toISOString().slice(0,10)])).rows;
+ const rows=(await pool.query(`SELECT w.*,a.negocio_id,a.negocio_slug,a.servico_id,a.funcionario_id,a.status,a.token_avalia FROM cliente_espera w JOIN agendamentos a ON a.id=w.agendamento_id WHERE w.notificado_em IS NULL AND (w.tentativa_ate IS NULL OR w.tentativa_ate<now()) AND w.data >= $1 ORDER BY w.tentativa_ate NULLS FIRST,w.criado_em LIMIT 40`,[new Date(Date.now()-10800000).toISOString().slice(0,10)])).rows;
  for(const w of rows){
   if(schedule(w.data,w.horario)<=Date.now()+1800000){await pool.query('DELETE FROM cliente_espera WHERE agendamento_id=$1 AND data=$2 AND horario=$3',[w.agendamento_id,w.data,w.horario]);continue}
   if(!validSubscription(w.dados))continue;
   const claimed=await withBookingLock(w.negocio_id,async client=>{
-   try{await checkBooking(client,{negocioId:w.negocio_id,data:w.data,horario:w.horario,funcionarioId:w.funcionario_id,servicoId:w.servico_id,publicBooking:true,requireProfessional:true});}catch(e){if(e.status)return false;throw e}
+   try{await checkBooking(client,{negocioId:w.negocio_id,data:w.data,horario:w.horario,funcionarioId:w.funcionario_id,servicoId:w.servico_id,publicBooking:true,requireProfessional:true});}catch(e){if(e.status){await client.query("UPDATE cliente_espera SET tentativa_ate=now()+interval '90 seconds' WHERE agendamento_id=$1 AND data=$2 AND horario=$3 AND notificado_em IS NULL AND (tentativa_ate IS NULL OR tentativa_ate<now())",[w.agendamento_id,w.data,w.horario]);return false}throw e}
    return (await client.query("UPDATE cliente_espera SET tentativa_ate=now()+interval '60 seconds' WHERE agendamento_id=$1 AND data=$2 AND horario=$3 AND notificado_em IS NULL AND (tentativa_ate IS NULL OR tentativa_ate<now()) RETURNING agendamento_id",[w.agendamento_id,w.data,w.horario])).rowCount>0;
   });
   if(!claimed)continue;
