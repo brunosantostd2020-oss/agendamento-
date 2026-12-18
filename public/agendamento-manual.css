@@ -149,3 +149,42 @@
     padding: 10px 12px;
   }
 }
+.mn-modes {
+  display: flex;
+  gap: 4px;
+  background: var(--card2);
+  padding: 4px;
+  border-radius: 12px;
+  border: 1px solid var(--borda);
+  margin: 12px 0 8px;
+}
+.mn-modes button {
+  flex: 1;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  padding: 11px 6px;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.mn-modes button[aria-pressed='true'] {
+  background: #087e59;
+  color: white;
+}
+#mn-form [hidden] {
+  display: none !important;
+}
+#m-ag {
+  z-index: 740;
+}
+#m-ag-tel {
+  font-size: 16px;
+}
+#m-ag-tel-msg:not(:empty) {
+  display: block;
+  margin-top: 6px;
+  color: var(--vermelho);
+}

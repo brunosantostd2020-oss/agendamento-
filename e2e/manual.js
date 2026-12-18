@@ -42,6 +42,7 @@ require('../middleware/calendarAssets')(app);
 app.use(express.static(pub));
 app.get('/auth/me', (_, res) => res.json(user));
 app.get('/painel', (_, res) => res.sendFile(path.join(pub, 'painel.html')));
+app.get('/negocio/agendamentos/:id/presenca', (_, res) => res.json({}));
 app.use('/negocio', require('../routes/negocio'));
 app.use('/servicos', require('../routes/servicos'));
 app.use('/funcionarios', require('../routes/funcionarios'));
@@ -138,7 +139,7 @@ async function run() {
     await fill('valor', '999999');
     await fill('obs', '999999');
     await choose('09:00');
-    assert.match(await field('contact').innerText(), /sem telefone/);
+    assert.equal(await field('tel').inputValue(), '999999');
     assert.equal(await field('hora').locator('option[value="12:00"],option[value="14:00"]').count(), 0);
     await page.waitForTimeout(280);
 
@@ -149,7 +150,7 @@ async function run() {
     assert.deepEqual(first, [
       {
         nome: '999999',
-        telefone: '',
+        telefone: '999999',
         servico: '999999',
         preco_servico: '999999.00',
         horario: '09:00',
@@ -198,6 +199,64 @@ async function run() {
       '0.00',
     );
     console.log('Conflito simultâneo, erro visível, serviço e data preservados, valor zero OK');
+    // Gravação após o expediente, com horário livre digitado e contato curto.
+    const yesterday = new Date(Date.now() - 27 * 3600000).toISOString().slice(0, 10);
+    const today = new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
+    const post = async (body) =>
+      fetch(origin + '/negocio/agendamentos/manual', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    const retrospective = { nome: 'Teste retroativo', data: yesterday, horario: '19:47', realizado: true };
+    assert.equal((await post({ ...retrospective, realizado: false })).status, 409);
+    assert.equal((await post({ ...retrospective, data: tomorrow })).status, 400);
+    assert.equal((await post({ ...retrospective, horario: '99:99' })).status, 400);
+    assert.equal(
+      (
+        await fetch(origin + '/negocio/agendamentos/manual', {
+          method: 'POST',
+          headers: { 'x-anonymous': '1', 'Content-Type': 'application/json' },
+          body: JSON.stringify(retrospective),
+        })
+      ).status,
+      401,
+    );
+    await open();
+    await fill('nome', 'Atendimento concluído');
+    await field('tel').click();
+    await page.keyboard.type('9999');
+    await page.keyboard.press('Tab');
+    assert.equal(await field('tel').inputValue(), '9999');
+    await field('past').click();
+    await fill('data', yesterday);
+    await fill('real', '1947');
+    await fill('valor', '42');
+    await fill('srv', 'Corte');
+    await page.waitForFunction(() => document.querySelector('#mn-slots').textContent.includes('Brasília'));
+    assert.equal((await send())[0], 200);
+    await $('#mn-done:visible').waitFor();
+    const visit = await sql("SELECT * FROM agendamentos WHERE nome='Atendimento concluído'");
+    assert.equal(visit.rows[0].telefone, '9999');
+    assert.equal(visit.rows[0].status, 'concluido');
+    assert.equal(visit.rows[0].horario, '19:47');
+    assert.equal(visit.rows[0].data, yesterday);
+    assert.equal(visit.rows[0].preco_servico, '42.00');
+    assert.equal((await post(retrospective)).status, 409);
+    await $('#agenda-calendar .fc-event-title').filter({ hasText: 'Atendimento concluído' }).first().click();
+    assert.equal(await $('#m-ag-tel').inputValue(), '9999');
+    await $('#m-ag-tel').fill('32999990000');
+    await $('#m-ag .m-btn-g').click();
+    await $('#m-ag.open').waitFor({ state: 'detached' });
+    const updated = (
+      await sql('SELECT telefone,status,preco_servico FROM agendamentos WHERE id=$1', [visit.rows[0].id])
+    ).rows[0];
+    assert.deepEqual(updated, { telefone: '32999990000', status: 'concluido', preco_servico: '42.00' });
+    assert.equal((await post({ ...retrospective, data: today, horario: '00:00', telefone: '' })).status, 200);
+    console.log(
+      'Atendimento passado e hoje, fim do expediente, telefone curto, correção do contato, acesso e duplicidade OK',
+    );
+    await page.evaluate((t) => AgendaCalendar.selectDay(t), tomorrow);
     await sql("INSERT INTO funcionarios(id,negocio_id,nome) VALUES($1,$2,'Ana'),($3,$2,'Bia')", [
       randomUUID(),
       uid,
@@ -240,6 +299,18 @@ async function run() {
     assert.equal(
       (await sql("SELECT telefone FROM agendamentos WHERE nome='Sem contato'")).rows[0].telefone,
       '',
+    );
+    await open();
+    await field('past').click();
+    await fill('data', yesterday);
+    await fill('real', '0941');
+    await field('prof').selectOption({ label: 'Bia' });
+    await fill('nome', 'Atendimento mobile');
+    await field('tel').pressSequentially('9999');
+    assert.equal((await send())[0], 200);
+    assert.equal(
+      (await sql("SELECT telefone FROM agendamentos WHERE nome='Atendimento mobile'")).rows[0].telefone,
+      '9999',
     );
     assert.equal(errors.length, 0);
     console.log('Celular, equipe, telefone e proteção contra duplo envio OK');

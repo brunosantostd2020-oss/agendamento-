@@ -198,9 +198,16 @@ router.get('/horarios-manual', requireAuth, async (req, res) => {
   }
 });
 
+// Um número curto também pode servir de referência no balcão.
+function validContact(raw) {
+  return typeof raw === 'string' && /^[0-9+(). /-]*$/.test(raw.trim());
+}
+
 // POST /negocio/agendamentos/manual — agendamento manual pelo dono (sem exigir telefone)
 router.post('/agendamentos/manual', requireAuth, async (req, res) => {
   let { nome, telefone, data, horario, servico, servico_id, preco_servico, obs, funcionario_id } = req.body || {};
+  const completedManual = req.body?.realizado === true;
+  if (!validContact(telefone ?? '')) return res.status(400).json({erro:'Confira os caracteres do telefone.'});
   if (typeof nome !== 'string' || !nome.trim() || !validDate(data) || !(horario = normalizeTime(horario)))
     return res.status(400).json({ erro: 'Nome, data e horário são obrigatórios.' });
   try {
@@ -216,15 +223,15 @@ router.post('/agendamentos/manual', requireAuth, async (req, res) => {
     const agora  = new Date().toLocaleString('pt-BR');
 
     await withBookingLock(uid, async client => {
-      await checkBooking(client,{negocioId:uid,data,horario,funcionarioId:funcionario_id,servicoId:servico_id,requireProfessional:true});
+      await checkBooking(client,{negocioId:uid,data,horario,funcionarioId:funcionario_id,servicoId:servico_id,requireProfessional:true,completedManual});
       await client.query(
       `INSERT INTO agendamentos
         (id,negocio_id,negocio_slug,nome,email,telefone,servico,servico_id,preco_servico,obs,
          data,horario,status,token_cancel,token_avalia,token_confirm,funcionario_id,criado_em,atualizado_em)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'confirmado',$13,$14,$15,$16,$17,$17)`,
-      [agId, uid, u.slug, nome.trim(), '', telefone||'',
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$18,$13,$14,$15,$16,$17,$17)`,
+      [agId, uid, u.slug, nome.trim(), '', (telefone||'').trim(),
        servico||'', servico_id||null, preco_servico != null && preco_servico !== '' ? parseFloat(preco_servico) : null,
-       obs||'', data, horario, tokenC, tokenA, tokenCF, funcionario_id||null, agora]
+       obs||'', data, horario, tokenC, tokenA, tokenCF, funcionario_id||null, agora, completedManual ? 'concluido' : 'confirmado']
       );
     });
 
@@ -238,7 +245,8 @@ router.post('/agendamentos/manual', requireAuth, async (req, res) => {
 
 // PATCH /negocio/agendamentos/:id/status
 router.patch('/agendamentos/:id/status', requireAuth, async (req, res) => {
-  const { status, obs, servico_concluido, preco_concluido, funcionario_id } = req.body;
+  const { status, obs, servico_concluido, preco_concluido, funcionario_id, telefone } = req.body;
+  if(telefone !== undefined && !validContact(telefone)) return res.status(400).json({erro:'Confira os caracteres do telefone.'});
   const statusValidos = ['pendente','confirmado','cancelado','concluido','reagendado'];
   if (!statusValidos.includes(status)) return res.status(400).json({ erro: 'Status inválido.' });
   try {
@@ -247,6 +255,9 @@ router.patch('/agendamentos/:id/status', requireAuth, async (req, res) => {
     if(!current)throw new BookingError('Agendamento não encontrado.',404);
     if(['pendente','confirmado','reagendado'].includes(status)&&!['pendente','confirmado','reagendado'].includes(current.status))await checkBooking(client,{negocioId:req.session.userId,data:current.data,horario:current.horario,funcionarioId:current.funcionario_id,servicoId:current.servico_id,ignoreId:current.id,requireProfessional:true});
     const agora = new Date().toLocaleString('pt-BR');
+    if (telefone !== undefined) await client.query(
+      'UPDATE agendamentos SET telefone=$1 WHERE id=$2 AND negocio_id=$3',
+      [telefone.trim(),req.params.id,req.session.userId]);
     // Se concluído, atualiza também servico e preco_servico
     if (status === 'concluido' && servico_concluido) {
       await client.query(

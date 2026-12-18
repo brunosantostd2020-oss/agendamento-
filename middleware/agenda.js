@@ -18,7 +18,7 @@ async function withBookingLock(negocioId, fn) {
     throw e;
   } finally { client.release(); }
 }
-async function checkBooking(client, { negocioId, data, horario, funcionarioId, servicoId, ignoreId, config, publicBooking = false, requireProfessional = false }) {
+async function checkBooking(client, { negocioId, data, horario, funcionarioId, servicoId, ignoreId, config, publicBooking = false, requireProfessional = false, completedManual = false }) {
   // Read the latest settings inside the same transaction as the reservation.
   const u=(await client.query('SELECT config,ativo FROM usuarios WHERE id=$1',[negocioId])).rows[0];
   if(!u||!u.ativo)throw new BookingError('Estabelecimento indisponível.',404);
@@ -38,12 +38,21 @@ async function checkBooking(client, { negocioId, data, horario, funcionarioId, s
     const active=(await client.query('SELECT 1 FROM servicos WHERE negocio_id=$1 AND ativo=true LIMIT 1',[negocioId])).rowCount;
     if(active)throw new BookingError('Selecione um serviço.',400);
   }
-  const error=slotRule(config,data,horario,blocked,service?.duracao,{publicBooking});
-  if(error)throw new BookingError(error);
-  const occupancies = await buscarOcupacoes(negocioId,data,ignoreId,client);
+  // O dono pode lançar um atendimento já realizado fora da grade, sem oferecer vagas ao público.
+  if (completedManual && !publicBooking) {
+    const nowBR = new Date(Date.now() - 10800000).toISOString().slice(0,16);
+    if (data + 'T' + horario > nowBR) throw new BookingError('O horário informado ainda não passou.',400);
+  } else {
+    const error=slotRule(config,data,horario,blocked,service?.duracao,{publicBooking});
+    if(error)throw new BookingError(error);
+  }
+  const occupancies = await buscarOcupacoes(negocioId,data,ignoreId,client,completedManual);
   const count = await contarProfissionais(negocioId,client);
   if (requireProfessional && count > 0 && !funcionarioId) throw new BookingError('Selecione um profissional.',400);
-  if (temConflito({ini:minutos(horario),dur:service?.duracao,funcionarioId,ocupacoes:occupancies,numProfs:count,intervalo:config.intervalo})) throw new BookingError('Horário já reservado ou sem intervalo suficiente. Escolha outro.');
+  if (temConflito({ini:minutos(horario),dur:completedManual ? 1 : service?.duracao,funcionarioId,
+    ocupacoes:completedManual ? occupancies.filter(o=>o.ini===minutos(horario)) : occupancies,
+    numProfs:count,intervalo:completedManual ? 0 : config.intervalo}))
+    throw new BookingError(completedManual ? 'Já existe um atendimento neste horário. Confira a agenda.' : 'Horário já reservado ou sem intervalo suficiente. Escolha outro.');
   return { service, professional };
 }
 
@@ -59,13 +68,14 @@ function minutos(h) {
 
 // Ocupações do dia com a duração real do serviço (quando conhecida).
 // Agendamento sem serviço vinculado ocupa apenas o próprio slot (comportamento antigo).
-async function buscarOcupacoes(negocioId, data, ignorarId, db = pool) {
+async function buscarOcupacoes(negocioId, data, ignorarId, db = pool, includeCompleted = false) {
   const rows = (await db.query(
     `SELECT a.id, a.horario, a.funcionario_id, s.duracao
      FROM agendamentos a
      LEFT JOIN servicos s ON s.id = a.servico_id
-     WHERE a.negocio_id=$1 AND a.data=$2 AND a.status IN ('pendente','confirmado','reagendado')`,
-    [negocioId, data]
+     WHERE a.negocio_id=$1 AND a.data=$2 AND (a.status IN ('pendente','confirmado','reagendado')
+       OR ($3::boolean AND a.status='concluido'))`,
+    [negocioId, data,includeCompleted]
   )).rows;
   return rows
     .filter(r => !ignorarId || r.id !== ignorarId)

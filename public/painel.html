@@ -718,13 +718,13 @@
   </style>
 <link rel="stylesheet" href="/gestao-light.css"/>
 <link rel="stylesheet" href="/agenda-calendar.css?v=3.3">
-<script src="/agenda-calendar.js?v=3.4" defer></script>
+<script src="/agenda-calendar.js?v=3.5" defer></script>
 <script src="/privacidade-valores.js" defer></script>
 <script src="/relogio-brasilia.js" defer></script>
 <script src="/config-agenda.js" defer></script>
 <link rel="stylesheet" href="/mobile-stability.css?v=3.1">
-<link rel="stylesheet" href="/agendamento-manual.css?v=1">
-<script src="/agendamento-manual.js?v=1" defer></script>
+<link rel="stylesheet" href="/agendamento-manual.css?v=2">
+<script src="/agendamento-manual.js?v=2" defer></script>
 </head>
 <body>
 <div class="app">
@@ -1440,12 +1440,15 @@
   <form id="mn-form" class="modal" role="dialog" aria-modal="true" aria-labelledby="mn-title" novalidate>
     <div class="modal-body">
       <div class="modal-title" id="mn-title">Novo agendamento manual</div>
-      <p class="modal-sub">A reserva entra confirmada na agenda. O telefone é opcional.</p>
+      <div class="mn-modes" role="group" aria-label="Tipo de lançamento">
+        <button type="button" id="mn-book" aria-pressed="true">Agendar</button>
+        <button type="button" id="mn-past" aria-pressed="false">Já atendi</button>
+      </div>
+      <p class="modal-sub" id="mn-help"></p>
       <label class="m-label" for="mn-nome">Nome do cliente</label>
       <input class="m-input" id="mn-nome" required placeholder="Nome completo" autocapitalize="words">
-      <label class="m-label" for="mn-tel">WhatsApp · opcional</label>
-      <input class="m-input" type="tel" id="mn-tel" placeholder="Deixe em branco se não tiver" aria-describedby="mn-contact">
-      <small id="mn-contact" role="status"></small>
+      <label class="m-label" for="mn-tel">Telefone · opcional</label>
+      <input class="m-input" type="tel" id="mn-tel" inputmode="tel" autocomplete="off" placeholder="Número ou deixe em branco">
       <label class="m-label" for="mn-srv" id="mn-srv-label">Serviço</label>
       <input class="m-input" id="mn-srv" list="mn-srv-list" placeholder="Selecione ou digite o serviço" autocomplete="off">
       <datalist id="mn-srv-list"></datalist>
@@ -1456,8 +1459,10 @@
       <div class="mn-pair">
         <div><label class="m-label" for="mn-data">Data</label>
           <input class="m-input" type="date" id="mn-data" required></div>
-        <div><label class="m-label" for="mn-hora">Horário livre</label>
+        <div id="mn-time-picker"><label class="m-label" for="mn-hora">Horário livre</label>
           <select class="m-input" id="mn-hora" required aria-describedby="mn-slots"></select></div>
+        <div id="mn-real-picker" hidden><label class="m-label" for="mn-real">Horário real</label>
+          <input class="m-input" id="mn-real" inputmode="numeric" placeholder="14:30" autocomplete="off" aria-describedby="mn-slots"></div>
       </div>
       <small id="mn-slots" role="status"></small>
       <button type="button" id="mn-retry" hidden>Tentar novamente</button>
@@ -1485,7 +1490,9 @@
       <div class="modal-title" id="m-ag-t">Agendamento</div>
       <div class="modal-sub" id="m-ag-s">—</div>
       <input type="hidden" id="m-ag-id"/>
-      <input type="hidden" id="m-ag-tel"/>
+      <label class="m-label" for="m-ag-tel">Telefone · opcional</label>
+      <input class="m-input" type="tel" inputmode="tel" id="m-ag-tel" autocomplete="off" placeholder="Adicionar telefone">
+      <small id="m-ag-tel-msg" role="status"></small>
       <input type="hidden" id="m-ag-data"/>
       <input type="hidden" id="m-ag-hora"/>
       <input type="hidden" id="m-ag-srv"/>
@@ -2457,6 +2464,7 @@ ${linkConf}`;
 // ── MODAL AGENDAMENTO ──
 async function carregarPresenca(id){const t=document.getElementById('presence-text'),b=document.getElementById('presence-confirm');b.hidden=true;t.textContent='Verificando presença…';try{const r=await fetch('/negocio/agendamentos/'+encodeURIComponent(id)+'/presenca',{credentials:'include'});if(!r.ok)throw Error();const d=await r.json();if(document.getElementById('m-ag-id').value!==id)return;t.textContent=d.validado?'Presença validada · 1 visita na fidelidade':d.checkin?'Cliente informou chegada · confira pessoalmente':'Sem check-in digital';b.hidden=d.validado||d.status!=='concluido';b.onclick=async()=>{if(!confirm('Confirma que este atendimento foi realmente realizado?'))return;b.disabled=true;try{const r=await fetch('/negocio/agendamentos/'+encodeURIComponent(id)+'/presenca',{method:'POST',credentials:'include'});const d=await r.json();if(!r.ok)throw Error(d.erro);await carregarPresenca(id)}catch(e){toast(e.message||'Erro ao validar presença','err')}finally{b.disabled=false}}}catch{if(document.getElementById('m-ag-id').value===id)t.textContent='Presença indisponível.'}}
 function abrirModalAg(ag) {
+  document.getElementById('mn-done').hidden = true;
   // Suporta tanto objeto quanto chamada legada (id, nome, info, status, obs)
   if (typeof ag === 'string') {
     ag = {id:arguments[0], nome:arguments[1], horario:arguments[2],
@@ -2468,7 +2476,9 @@ function abrirModalAg(ag) {
 
   document.getElementById('m-ag-id').value   = ag.id;
   carregarPresenca(ag.id);
-  document.getElementById('m-ag-tel').value  = ag.telefone||'';
+  const contact = document.getElementById('m-ag-tel');
+  contact.value = contact.defaultValue = ag.telefone || '';
+  document.getElementById('m-ag-tel-msg').textContent = '';
   document.getElementById('m-ag-data').value = ag.data||'';
   document.getElementById('m-ag-hora').value = ag.horario||'';
   document.getElementById('m-ag-srv').value  = ag.servico||'';
@@ -2476,13 +2486,13 @@ function abrirModalAg(ag) {
   document.getElementById('m-ag-token').value = ag.token_confirm||'';
   const pagTxt = ag.forma_pagamento === 'pix' ? 'Pagamento: Pix' : ag.forma_pagamento === 'local' ? 'Pagamento: na hora' : '';
   document.getElementById('m-ag-t').textContent  = ag.nome;
-  document.getElementById('m-ag-s').textContent  = infoTxt + (ag.telefone ? ' · ' + ag.telefone : '') + (ag.funcionario_nome ? ' · ' + ag.funcionario_nome : '') + (pagTxt ? ' · ' + pagTxt : '');
+  document.getElementById('m-ag-s').textContent  = infoTxt + (ag.funcionario_nome ? ' · ' + ag.funcionario_nome : '') + (pagTxt ? ' · ' + pagTxt : '');
   document.getElementById('m-ag-obs').value  = ag.obs||'';
   // Pré-preencher campos de conclusão
   const srvConc   = document.getElementById('m-ag-srv-conc');
   const precoConc = document.getElementById('m-ag-preco-conc');
   if (srvConc)   srvConc.value   = ag.servico || '';
-  if (precoConc) precoConc.value = ag.preco_servico || '';
+  if (precoConc) precoConc.value = ag.preco_servico ?? '';
   // Mostrar/ocultar seção de conclusão
   const conclusao = document.getElementById('m-ag-conclusao');
   if (conclusao) conclusao.style.display = ag.status === 'concluido' ? 'block' : 'none';
@@ -2492,6 +2502,12 @@ function abrirModalAg(ag) {
   const btnW = document.getElementById('btn-whats');
   const tel  = (ag.telefone||'').replace(/\D/g,'');
   btnW.style.display = 'flex';
+  contact.oninput=()=>{
+    const digits=contact.value.replace(/\D/g,'');
+    btnW.style.opacity=digits.length>=8?'1':'0.4';
+    btnW.title=digits.length>=8?'Enviar mensagem':'Informe um número completo para WhatsApp';
+    document.getElementById('m-ag-tel-msg').textContent='';
+  };
   if (tel.length >= 8) {
     btnW.style.opacity = '1';
     btnW.disabled = false;
@@ -2596,7 +2612,7 @@ function enviarWhatsApp() {
   const status= statusSel;
 
   if (!tel || tel.length < 8) {
-    toast('Este agendamento não tem telefone cadastrado', 'err');
+    document.getElementById('m-ag-tel-msg').textContent='Para usar o WhatsApp, informe o número completo.';
     return;
   }
 
@@ -2762,6 +2778,8 @@ async function salvarStatus() {
   if (!statusSel) return;
 
   const body = { status: statusSel, obs };
+  const contact = document.getElementById('m-ag-tel');
+  if (contact.value !== contact.defaultValue) body.telefone = contact.value.trim();
 
   // Se concluído, incluir serviço realizado e valor
   if (statusSel === 'concluido') {
@@ -2784,7 +2802,7 @@ async function salvarStatus() {
     setTimeout(atualizarBarraMeta, 1000);
     if (paginaAtual === 'agenda') carregarAgFull(filtroAg);
     if (paginaAtual === 'hoje')   carregarHojePg();
-  } catch(e) { toast(e.message || 'Erro ao salvar', 'err'); }
+  } catch(e) { document.getElementById('m-ag-tel-msg').textContent=e.message || 'Erro ao salvar'; }
 }
 
 // ── SERVIÇOS ──

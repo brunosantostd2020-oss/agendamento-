@@ -25,13 +25,28 @@
     el('error').textContent = message;
     if (field) field.focus();
   }
-  function phone() {
-    const raw = value('tel');
-    const incomplete = raw && raw.replace(/\D/g, '').length < 8;
-    el('contact').textContent = incomplete
-      ? 'Número incompleto. Se continuar, a reserva ficará sem telefone.'
-      : '';
-    return incomplete ? '' : raw;
+  let completed = false;
+  const nowBR = () => new Date(Date.now() - 10800000).toISOString().slice(0, 16);
+  function realTime() {
+    const match = value('real').match(/^(\d{1,2}):?([0-5]\d)$/);
+    return match && Number(match[1]) < 24 ? match[1].padStart(2, '0') + ':' + match[2] : '';
+  }
+  function mode(past) {
+    completed = past;
+    error('');
+    el('book').setAttribute('aria-pressed', String(!completed));
+    el('past').setAttribute('aria-pressed', String(completed));
+    el('time-picker').hidden = completed;
+    el('real-picker').hidden = !completed;
+    el('help').textContent = completed
+      ? 'Digite o horário em que atendeu. O registro ficará concluído e o valor informado entrará no faturamento.'
+      : 'Escolha uma vaga ou use Já atendi para registrar um horário que passou.';
+    el('save').textContent = completed ? 'Salvar atendimento' : 'Agendar';
+    const today = nowBR().slice(0, 10);
+    day.min = completed ? '' : today;
+    day.max = completed ? today : '';
+    if (!day.validity.valid) day.value = today;
+    updateTimes();
   }
   async function read(url) {
     const response = await fetch(url, {
@@ -53,6 +68,10 @@
     const id = ++request;
     if (!ready) return;
     el('retry').hidden = true;
+    if (completed) {
+      resetTime('', 'Digite a hora em Brasília, como 14:30 ou 1430.');
+      return;
+    }
     if (!day.value || !day.validity.valid)
       return resetTime('Escolha a data', 'Selecione hoje ou uma data futura.');
     if (!el('prof-wrap').hidden && !staff.value)
@@ -70,7 +89,7 @@
           'Sem horários',
           semGrade
             ? 'Cadastre seus horários em Configurações.'
-            : 'Sem horários livres para essa duração. Tente outra data, serviço ou profissional.',
+            : 'Sem vagas. Para registrar um atendimento já realizado, selecione Já atendi acima.',
         );
       }
       time.replaceChildren(new Option('Selecione', ''), ...horarios.map((h) => new Option(h, h)));
@@ -135,14 +154,16 @@
     el('prof-wrap').hidden = true;
     const today = new Date(Date.now() - 10800000).toISOString().slice(0, 10);
     const chosen = paginaAtual === 'agenda' ? document.getElementById('agenda-date').value : '';
-    day.min = today;
-    day.value = date || (chosen >= today ? chosen : today);
+    ready = false;
+    day.value = date || chosen || today;
+    mode(day.value < today || !!(hour && day.value + 'T' + hour < nowBR()));
+    el('real').value = completed ? hour : '';
     desiredTime = hour;
     const labels = ptextos();
     el('prof-label').textContent = labels.prof;
     el('srv-label').textContent = labels.servico;
     el('obs').placeholder = labels.obs_manual;
-    phone();
+
     overlay.classList.add('open');
     form.querySelector('.modal-body').scrollTop = 0;
     el('nome').focus({ preventScroll: true });
@@ -172,7 +193,11 @@
     if (paginaAtual === 'hoje') carregarHojePg();
     carregarDash();
     done.querySelector('span').textContent =
-      'Agendado para ' + date.split('-').reverse().join('/') + ' às ' + hour + '.';
+      (completed ? 'Atendimento registrado em ' : 'Agendado para ') +
+      date.split('-').reverse().join('/') +
+      ' às ' +
+      hour +
+      '.';
     done.querySelector('button').onclick = () => showDay(date);
     done.hidden = false;
     clearTimeout(doneTimer);
@@ -182,25 +207,36 @@
     saving = value;
     form.querySelector('.modal-body').inert = value;
     el('save').disabled = el('cancel').disabled = value;
-    el('save').textContent = value ? 'Agendando…' : 'Agendar';
+    el('save').textContent = value ? 'Salvando…' : completed ? 'Salvar atendimento' : 'Agendar';
   }
   form.onsubmit = async (e) => {
     e.preventDefault();
     if (saving) return;
     const nome = value('nome'),
       data = day.value,
-      horario = time.value;
+      horario = completed ? realTime() : time.value;
     if (!nome) return error('Informe o nome do cliente.', el('nome'));
     if (!ready) return error(el('slots').textContent);
-    if (!data || !day.validity.valid) return error('Escolha uma data válida a partir de hoje.', day);
+    if (!data || !day.validity.valid)
+      return error(
+        completed ? 'Escolha hoje ou uma data anterior.' : 'Escolha uma data válida a partir de hoje.',
+        day,
+      );
     if (!el('prof-wrap').hidden && !staff.value) return error('Selecione o profissional.', staff);
-    if (time.disabled) return error(el('slots').textContent);
-    if (!horario || lastKey !== selection()) return error('Selecione um horário livre.', time);
+    if (completed) {
+      if (!horario) return error('Informe a hora real, por exemplo 14:30.', el('real'));
+      if (data + 'T' + horario > nowBR())
+        return error('Esse horário ainda não passou. Para reservar, selecione Agendar.', el('real'));
+    } else {
+      if (time.disabled) return error(el('slots').textContent);
+      if (!horario || lastKey !== selection()) return error('Selecione um horário livre.', time);
+    }
     if (!el('valor').validity.valid)
       return error('Confira o valor. Use até duas casas decimais.', el('valor'));
     const item = {
       nome,
-      telefone: phone(),
+      telefone: value('tel'),
+      realizado: completed,
       data,
       horario,
       servico: value('srv'),
@@ -236,7 +272,11 @@
     success(data, horario);
   };
   form.oninput = () => error('');
-  el('tel').oninput = phone;
+  el('book').onclick = () => mode(false);
+  el('past').onclick = () => mode(true);
+  el('real').onblur = () => {
+    if (realTime()) el('real').value = realTime();
+  };
   time.onchange = () => {
     desiredTime = time.value;
   };
@@ -254,12 +294,12 @@
   form.onkeydown = (e) => {
     if (e.key === 'Escape') close();
     if (e.key === 'Tab') {
-      if (e.shiftKey && document.activeElement === el('nome')) {
+      if (e.shiftKey && document.activeElement === el('book')) {
         e.preventDefault();
         el('save').focus();
       } else if (!e.shiftKey && document.activeElement === el('save')) {
         e.preventDefault();
-        el('nome').focus();
+        el('book').focus();
       }
     }
   };
