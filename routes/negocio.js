@@ -12,8 +12,8 @@ const { v4: uuidv4 } = require('uuid');
 const { pool } = require('../middleware/database');
 const { requireAuth } = require('../middleware/auth');
 const nodemailer = require('nodemailer');
-const { withBookingLock, checkBooking, BookingError, buscarOcupacoes } = require('../middleware/agenda');
-const { validDate, normalizeTime, previousMonth, blockWindow, overlap, slotRule } = require('../middleware/agendaRules');
+const { withBookingLock, checkBooking, BookingError, buscarOcupacoes, contarProfissionais, temConflito, minutos } = require('../middleware/agenda');
+const { validDate, normalizeTime, previousMonth, blockWindow, overlap, slotRule, grid, duration } = require('../middleware/agendaRules');
 
 // GET /negocio/painel
 router.get('/painel', requireAuth, async (req, res) => {
@@ -164,6 +164,40 @@ router.get('/clientes', requireAuth, async (req, res) => {
   }
 });
 
+// A agenda do dono não tem a antecedência mínima de 30 min do site público.
+// A gravação ainda valida o horário com a trava do estabelecimento.
+router.get('/horarios-manual', requireAuth, async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const { data, funcionario_id: prof, servico_id: srv } = req.query;
+  const uid = req.session.userId;
+  const uuid = /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i;
+  if (!validDate(data) || [srv, prof].some(v => v !== undefined && (typeof v !== 'string' || !uuid.test(v)))) {
+    return res.status(400).json({ erro: 'Confira data, serviço e profissional.' });
+  }
+  try {
+    const [user, blocks, ocupacoes, numProfs, service, staff] = await Promise.all([
+      pool.query('SELECT config FROM usuarios WHERE id=$1 AND ativo=true', [uid]),
+      pool.query('SELECT horario FROM horarios_bloqueados WHERE negocio_id=$1 AND data=$2', [uid,data]),
+      buscarOcupacoes(uid, data), contarProfissionais(uid, pool),
+      srv && pool.query('SELECT duracao FROM servicos WHERE id=$1 AND negocio_id=$2 AND ativo=true', [srv,uid]),
+      prof && pool.query('SELECT 1 FROM funcionarios WHERE id=$1 AND negocio_id=$2 AND ativo=true', [prof,uid])
+    ]);
+    if (!user.rowCount) return res.status(404).json({ erro: 'Estabelecimento indisponível.' });
+    if (srv && !service.rowCount) return res.status(400).json({ erro: 'Serviço indisponível.' });
+    if ((numProfs && !prof) || (prof && !staff.rowCount)) return res.status(400).json({ erro: 'Selecione um profissional ativo.' });
+    const config = user.rows[0].config || {};
+    const blocked = blocks.rows.map(row => row.horario);
+    const dur = duration(srv && service.rows[0].duracao);
+    const now = Date.now();
+    const slots = grid(config);
+    const horarios = slots.filter(time => !slotRule(config, data, time, blocked, dur, {now}) &&
+      !temConflito({ini:minutos(time),dur,funcionarioId:prof,ocupacoes,numProfs,intervalo:config.intervalo}));
+    res.json({ horarios, duracao:dur, semGrade: !slots.length });
+  } catch (e) {
+    res.status(500).json({ erro: 'Não foi possível consultar os horários.' });
+  }
+});
+
 // POST /negocio/agendamentos/manual — agendamento manual pelo dono (sem exigir telefone)
 router.post('/agendamentos/manual', requireAuth, async (req, res) => {
   let { nome, telefone, data, horario, servico, servico_id, preco_servico, obs, funcionario_id } = req.body || {};
@@ -189,7 +223,7 @@ router.post('/agendamentos/manual', requireAuth, async (req, res) => {
          data,horario,status,token_cancel,token_avalia,token_confirm,funcionario_id,criado_em,atualizado_em)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'confirmado',$13,$14,$15,$16,$17,$17)`,
       [agId, uid, u.slug, nome.trim(), '', telefone||'',
-       servico||'', servico_id||null, preco_servico ? parseFloat(preco_servico) : null,
+       servico||'', servico_id||null, preco_servico != null && preco_servico !== '' ? parseFloat(preco_servico) : null,
        obs||'', data, horario, tokenC, tokenA, tokenCF, funcionario_id||null, agora]
       );
     });

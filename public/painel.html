@@ -718,11 +718,13 @@
   </style>
 <link rel="stylesheet" href="/gestao-light.css"/>
 <link rel="stylesheet" href="/agenda-calendar.css?v=3.3">
-<script src="/agenda-calendar.js?v=3.3" defer></script>
+<script src="/agenda-calendar.js?v=3.4" defer></script>
 <script src="/privacidade-valores.js" defer></script>
 <script src="/relogio-brasilia.js" defer></script>
 <script src="/config-agenda.js" defer></script>
 <link rel="stylesheet" href="/mobile-stability.css?v=3.1">
+<link rel="stylesheet" href="/agendamento-manual.css?v=1">
+<script src="/agendamento-manual.js?v=1" defer></script>
 </head>
 <body>
 <div class="app">
@@ -1434,47 +1436,47 @@
 </div>
 
 <!-- MODAL AGENDAMENTO MANUAL -->
-<div class="overlay" id="m-manual" onclick="if(event.target===this)fechar('m-manual')">
-  <div class="modal">
-    <div class="modal-handle"></div>
-    <div class="modal-body" style="padding:20px 20px 0">
-      <div style="font-size:17px;font-weight:800;color:var(--txt);margin-bottom:4px">✏️ Novo agendamento manual</div>
-      <div style="font-size:12px;color:var(--muted);margin-bottom:18px">Agende diretamente pelo painel, sem o cliente precisar do app</div>
-      <label class="m-label">Nome do cliente</label>
-      <input class="m-input" type="text" id="mn-nome" placeholder="Nome completo" autocapitalize="words" style="margin-bottom:12px;font-size:16px"/>
-      <label class="m-label">Telefone (WhatsApp)</label>
-      <input class="m-input" type="tel" id="mn-tel" placeholder="(32) 99999-9999" inputmode="tel" style="margin-bottom:12px;font-size:16px"/>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px">
-        <div>
-          <label class="m-label">Data</label>
-          <input class="m-input" type="date" id="mn-data" style="font-size:16px"/>
-        </div>
-        <div>
-          <label class="m-label">Horário</label>
-          <input class="m-input" type="text" id="mn-hora" placeholder="Ex: 14:30" list="mn-hora-list" autocomplete="off" style="font-size:16px"/>
-          <datalist id="mn-hora-list"></datalist>
-        </div>
-      </div>
-      <label class="m-label">Serviço</label>
-      <input class="m-input" type="text" id="mn-srv" placeholder="Ex: Corte + barba" list="mn-srv-list" autocomplete="off" style="margin-bottom:12px;font-size:16px"/>
+<div class="overlay" id="m-manual">
+  <form id="mn-form" class="modal" role="dialog" aria-modal="true" aria-labelledby="mn-title" novalidate>
+    <div class="modal-body">
+      <div class="modal-title" id="mn-title">Novo agendamento manual</div>
+      <p class="modal-sub">A reserva entra confirmada na agenda. O telefone é opcional.</p>
+      <label class="m-label" for="mn-nome">Nome do cliente</label>
+      <input class="m-input" id="mn-nome" required placeholder="Nome completo" autocapitalize="words">
+      <label class="m-label" for="mn-tel">WhatsApp · opcional</label>
+      <input class="m-input" type="tel" id="mn-tel" placeholder="Deixe em branco se não tiver" aria-describedby="mn-contact">
+      <small id="mn-contact" role="status"></small>
+      <label class="m-label" for="mn-srv" id="mn-srv-label">Serviço</label>
+      <input class="m-input" id="mn-srv" list="mn-srv-list" placeholder="Selecione ou digite o serviço" autocomplete="off">
       <datalist id="mn-srv-list"></datalist>
-      <div id="mn-prof-wrap" style="display:none;margin-bottom:12px">
-        <label class="m-label" id="mn-prof-label">Profissional</label>
-        <select class="m-input" id="mn-prof" style="font-size:16px"></select>
+      <div id="mn-prof-wrap" hidden>
+        <label class="m-label" for="mn-prof" id="mn-prof-label">Profissional</label>
+        <select class="m-input" id="mn-prof"></select>
       </div>
-      <label class="m-label">Valor (R$)</label>
-      <input class="m-input" type="number" id="mn-valor" placeholder="0,00" min="0" step="0.01" style="margin-bottom:12px;font-size:16px"/>
-      <label class="m-label">Data de nascimento (opcional)</label>
-      <input class="m-input" type="date" id="mn-nasc" style="margin-bottom:12px;font-size:16px"/>
-      <label class="m-label">Observação</label>
-      <input class="m-input" type="text" id="mn-obs" placeholder="Alguma observação?" style="margin-bottom:4px;font-size:16px"/>
+      <div class="mn-pair">
+        <div><label class="m-label" for="mn-data">Data</label>
+          <input class="m-input" type="date" id="mn-data" required></div>
+        <div><label class="m-label" for="mn-hora">Horário livre</label>
+          <select class="m-input" id="mn-hora" required aria-describedby="mn-slots"></select></div>
+      </div>
+      <small id="mn-slots" role="status"></small>
+      <button type="button" id="mn-retry" hidden>Tentar novamente</button>
+      <label class="m-label" for="mn-valor">Valor (R$)</label>
+      <input class="m-input" type="number" inputmode="decimal" id="mn-valor" placeholder="0,00" min="0" max="99999999.99" step="0.01">
+      <label class="m-label" for="mn-nasc">Data de nascimento · opcional</label>
+      <input class="m-input" type="date" id="mn-nasc">
+      <label class="m-label" for="mn-obs">Observação</label>
+      <input class="m-input" id="mn-obs" placeholder="Alguma observação?">
     </div>
     <div class="modal-footer">
-      <button class="m-btn m-btn-out" onclick="fechar('m-manual')">Cancelar</button>
-      <button class="m-btn m-btn-g" onclick="salvarManual()">✓ Agendar</button>
+      <div id="mn-error" role="alert"></div>
+      <button class="m-btn m-btn-out" type="button" id="mn-cancel">Cancelar</button>
+      <button class="m-btn m-btn-g" type="submit" id="mn-save">Agendar</button>
     </div>
-  </div>
+  </form>
 </div>
+<datalist id="mn-hora-list"></datalist>
+<div id="mn-done" hidden><span role="status"></span><button type="button">Ver na agenda</button><button type="button" aria-label="Fechar confirmação">×</button></div>
 
 <div class="overlay" id="m-ag" onclick="if(event.target===this)fechar('m-ag')">
   <div class="modal">
@@ -2354,117 +2356,6 @@ async function carregarSrvChart() {
 }
 
 
-// ── AGENDAMENTO MANUAL ──
-function abrirManual() {
-  // Pré-preencher data com hoje
-  const hoje = new Date(Date.now() - 3*60*60*1000).toISOString().split('T')[0];
-  document.getElementById('mn-data').value = hoje;
-  document.getElementById('mn-nome').value  = '';
-  document.getElementById('mn-tel').value   = '';
-  document.getElementById('mn-hora').value  = '';
-  document.getElementById('mn-srv').value   = '';
-  document.getElementById('mn-valor').value = '';
-  document.getElementById('mn-obs').value   = '';
-  if (document.getElementById('mn-nasc')) document.getElementById('mn-nasc').value = '';
-
-  // Aplicar textos por nicho no modal manual
-  const PTm = ptextos();
-  const obsManEl = document.getElementById('mn-obs');
-  if (obsManEl) obsManEl.placeholder = PTm.obs_manual;
-  const srvLblEl = document.querySelector('#m-manual .m-label:nth-of-type(5)');
-  if (srvLblEl && (srvLblEl.textContent === 'Serviço' || ['Serviço','Procedimento','Tipo de treino','Área','Tratamento','Tipo'].includes(srvLblEl.textContent)))
-    srvLblEl.textContent = PTm.servico;
-
-  // Preencher datalist de horários com os configurados
-  const horaList = document.getElementById('mn-hora-list');
-  if (horaList && U?.config?.horarios) {
-    const hrs = U.config.horarios.split(',').map(h => h.trim()).filter(Boolean);
-    horaList.innerHTML = hrs.map(h => `<option value="${h}">`).join('');
-  }
-
-  // Preencher datalist de serviços (cache imediato + busca atualizada do servidor)
-  const srvList = document.getElementById('mn-srv-list');
-  if (srvList) {
-    const preencher = () => srvList.innerHTML = _servicos.map(s => `<option value="${s.nome}">`).join('');
-    if (_servicos.length) preencher();
-    fetch('/servicos', {credentials:'include'})
-      .then(r => r.json())
-      .then(d => { _servicos = d.servicos || []; preencher(); })
-      .catch(() => {});
-  }
-
-  // Profissional (só aparece se o negócio tem equipe cadastrada)
-  const profWrap = document.getElementById('mn-prof-wrap');
-  const profSel  = document.getElementById('mn-prof');
-  const profLbl  = document.getElementById('mn-prof-label');
-  if (profWrap && profSel) {
-    profLbl.textContent = PTm.prof;
-    profWrap.style.display = 'none';
-    profSel.innerHTML = '';
-    fetch('/funcionarios', {credentials:'include'})
-      .then(r => r.json())
-      .then(d => {
-        const ativos = (d.funcionarios || []).filter(f => f.ativo);
-        if (!ativos.length) return;
-        profSel.innerHTML = '<option value="">Selecione...</option>' +
-          ativos.map(f => `<option value="${f.id}">${f.nome}</option>`).join('');
-        profWrap.style.display = 'block';
-      })
-      .catch(() => {});
-  }
-
-  document.getElementById('m-manual').classList.add('open');
-  setTimeout(() => document.getElementById('mn-nome').focus(), 300);
-}
-
-async function salvarManual() {
-  const nome  = document.getElementById('mn-nome').value.trim();
-  const tel   = document.getElementById('mn-tel').value.trim();
-  const data  = document.getElementById('mn-data').value;
-  const hora  = document.getElementById('mn-hora').value.trim();
-  const srv   = document.getElementById('mn-srv').value.trim();
-  const valor = document.getElementById('mn-valor').value;
-  const obs   = document.getElementById('mn-obs').value.trim();
-  const nasc  = document.getElementById('mn-nasc')?.value || '';
-  const profWrap = document.getElementById('mn-prof-wrap');
-  const funcionarioId = (profWrap && profWrap.style.display !== 'none') ? document.getElementById('mn-prof').value : '';
-
-  if (!nome) { toast('Informe o nome do cliente', 'err'); return; }
-  if (!data) { toast('Informe a data', 'err'); return; }
-  if (!hora) { toast('Informe o horário', 'err'); return; }
-  if (profWrap && profWrap.style.display !== 'none' && !funcionarioId) {
-    toast('Selecione o profissional', 'err'); return;
-  }
-
-  // Tenta casar o nome digitado do serviço com o cadastro, pra levar o ID e a duração certa
-  const srvMatch = srv ? _servicos.find(s => s.nome.toLowerCase() === srv.toLowerCase()) : null;
-
-  try {
-    const r = await fetch('/negocio/agendamentos/manual', {
-      method: 'POST', credentials: 'include',
-      headers: {'Content-Type':'application/json'},
-      body: JSON.stringify({
-        nome, telefone: tel||'',
-        servico: srv||'',
-        servico_id: srvMatch ? srvMatch.id : null,
-        preco_servico: valor ? parseFloat(valor) : null,
-        obs: (obs + (nasc ? ' nasc:'+nasc : '')) || '',
-        data, horario: hora,
-        funcionario_id: funcionarioId || null,
-      }),
-    });
-    const d = await r.json();
-    if (!r.ok) throw new Error(d.erro || 'Erro ao agendar');
-    fechar('m-manual');
-    toast('✓ Agendamento criado!', 'ok');
-    carregarDash();
-    if (paginaAtual === 'agenda') carregarAgFull(filtroAg);
-    if (paginaAtual === 'hoje')   carregarHojePg();
-  } catch(e) {
-    toast(e.message || 'Erro ao salvar', 'err');
-  }
-}
-
 // ── CONCLUIR RÁPIDO DA LINHA ──
 async function concluirAgRapido(id) {
   try {
@@ -2635,7 +2526,7 @@ function abrirModalAg(ag) {
   const novaHora = document.getElementById('m-ag-nova-hora');
   if (novaData) novaData.value = ag.data || '';
   if (novaHora) novaHora.value = ag.horario || '';
-  // Sugestões de horário (reusa o datalist do agendamento manual)
+  // Sugestões de horário para reagendamento
   const hl = document.getElementById('mn-hora-list');
   if (hl && !hl.children.length && U?.config?.horarios) {
     hl.innerHTML = U.config.horarios.split(',').map(h => `<option value="${h.trim()}">`).join('');
